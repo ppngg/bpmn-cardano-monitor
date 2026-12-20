@@ -1,0 +1,19 @@
+
+> bpmn-cardano-monitor@0.1.0 evidence:check
+> node scripts/integrity-check.mjs 5086bff73d5578d70a711e1fb868a5f295e47b3acc59387d83726cbc
+
+# Evidence integrity check: process 5086bff73d5578d70a711e1fb868a5f295e47b3acc59387d83726cbc
+
+Checked 2026-12-20T16:52:20.796Z on preview. The chain was read fresh; files and manifests were re-hashed.
+
+- Transitions on chain: 8
+- Evidence commitments checked: 4
+- Verified: 4, failed: 0
+
+| Step | Task | Result | Detail | Tx |
+|---|---|---|---|---|
+| 1 | submit_document | ✅ Verified | File and manifest match the on-chain commitment. | `91e8a3e3e08b9d05…` |
+| 3 | request_revision | ✅ Verified | File and manifest match the on-chain commitment. | `e029a74dbadcb4fa…` |
+| 4 | resubmit_document | ✅ Verified | File and manifest match the on-chain commitment. | `17d9718fc2bd9d7e…` |
+| 6 | approve_document | ✅ Verified | File and manifest match the on-chain commitment. | `834cbacbe16faaec…` |
+

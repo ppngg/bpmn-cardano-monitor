@@ -1,0 +1,239 @@
+// Runs against a real PostgreSQL when TEST_DATABASE_URL is set (an admin URL; each run creates
+// and drops its own database). Skipped otherwise. Example:
+//   TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres npm test
+import { createHash, randomBytes } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDatabase } from "./db.mjs";
+import { buildSync, syncProcess } from "./chain-sync.mjs";
+import { canonicalizeManifest, createEvidenceServer, importManifestsFromDisk } from "./server.mjs";
+
+const ADMIN_URL = process.env.TEST_DATABASE_URL;
+const sha = (value) => createHash("sha256").update(value).digest("hex");
+
+const POLICY = "ab".repeat(28);
+const TOKEN = "50524f43455353";
+const INSTANCE = "11".repeat(32);
+const MODEL = "22".repeat(32);
+const ROLES = ["01", "02", "03", "04"].map((byte) => byte.repeat(28));
+const STATE_INDEX = { draft: 0, submitted: 1, under_review: 2, revision_requested: 3, approved: 4, archived: 5 };
+
+/** Plutus Data CBOR of the process datum, in the validator's field order. */
+function datumCbor(state, step, evidence = "") {
+  const int = step < 24 ? step.toString(16).padStart(2, "0") : `18${step.toString(16).padStart(2, "0")}`;
+  return `d8799f5820${INSTANCE}5820${MODEL}d87${(9 + STATE_INDEX[state]).toString(16)}80${int}`
+    + ROLES.map((role) => `581c${role}`).join("") + (evidence ? `5820${evidence}` : "40") + "ff";
+}
+
+function tx(hash, height, state, step, evidence) {
+  return {
+    tx_hash: hash, block_height: height, tx_timestamp: 1_800_000_000 + height, fee: "317365",
+    outputs: [
+      { tx_index: 1, asset_list: [], inline_datum: null },
+      { tx_index: 0, payment_addr: { bech32: "addr_test1wscript" }, value: "3000000",
+        asset_list: [{ policy_id: POLICY, asset_name: TOKEN, quantity: "1" }], inline_datum: { bytes: datumCbor(state, step, evidence) } },
+    ],
+  };
+}
+
+function manifestFor(file, step, taskId, submittedBy = "applicant") {
+  return {
+    schemaVersion: 1, processInstanceId: INSTANCE, stepNumber: step, taskId, fileName: `${taskId}.txt`,
+    mediaType: "text/plain", fileSize: Buffer.byteLength(file), fileHash: sha(file),
+    createdAt: "2026-12-17T18:00:00.000Z", submittedBy,
+  };
+}
+
+describe("buildSync (pure)", () => {
+  it("rebuilds transitions, roles and evidence from token outputs", () => {
+    const evidence = "33".repeat(32);
+    const result = buildSync([tx("bb".repeat(32), 11, "submitted", 1, evidence), tx("aa".repeat(32), 10, "draft", 0)], POLICY);
+    expect(result.warnings).toEqual([]);
+    expect(result.process).toMatchObject({ instanceId: INSTANCE, currentState: "submitted", currentStep: 1, creationTxHash: "aa".repeat(32) });
+    expect(result.transitions.map((t) => [t.step, t.taskId, t.role, t.evidenceHash])).toEqual([
+      [0, "create_process", "applicant", null], [1, "submit_document", "applicant", evidence]]);
+    expect(result.transitions[1].signerKeyHash).toBe(ROLES[0]);
+  });
+
+  it("warns about gaps and illegal moves instead of hiding them", () => {
+    const result = buildSync([tx("aa".repeat(32), 10, "draft", 0), tx("cc".repeat(32), 12, "approved", 2, "33".repeat(32))], POLICY);
+    expect(result.warnings.join(" ")).toMatch(/missing/);
+    expect(result.warnings.join(" ")).toMatch(/not in the process model/);
+  });
+
+  it("ignores unconfirmed transactions", () => {
+    expect(() => buildSync([{ ...tx("aa".repeat(32), 10, "draft", 0), block_height: null }], POLICY)).toThrow(/No confirmed/);
+  });
+});
+
+describe.skipIf(!ADMIN_URL)("PostgreSQL evidence database", () => {
+  const dbName = `evidence_test_${randomBytes(4).toString("hex")}`;
+  let admin;
+  let db;
+  let server;
+  let base;
+  let dataDir;
+  const evidence1 = "signed proposal v1";
+  const evidence3 = "reviewer comments";
+  const m1 = manifestFor(evidence1, 1, "submit_document");
+  const m3 = manifestFor(evidence3, 3, "request_revision", "reviewer");
+  const h1 = sha(canonicalizeManifest(m1));
+  const h3 = sha(canonicalizeManifest(m3));
+  const chain = [
+    tx("a0".repeat(32), 10, "draft", 0),
+    tx("a1".repeat(32), 11, "submitted", 1, h1),
+    tx("a2".repeat(32), 12, "under_review", 2),
+    tx("a3".repeat(32), 13, "revision_requested", 3, h3),
+  ];
+  const koios = { assetTxs: async () => chain.map((t) => ({ tx_hash: t.tx_hash })), txInfo: async (hashes) => chain.filter((t) => hashes.includes(t.tx_hash)) };
+
+  beforeAll(async () => {
+    admin = new pg.Client({ connectionString: ADMIN_URL });
+    await admin.connect();
+    await admin.query(`CREATE DATABASE ${dbName}`);
+    const url = new URL(ADMIN_URL);
+    url.pathname = `/${dbName}`;
+    db = createDatabase(url.toString());
+    dataDir = await mkdtemp(join(tmpdir(), "evidence-db-"));
+    server = createEvidenceServer({ dataDir, db, koios, syncProcess });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    base = `http://127.0.0.1:${server.address().port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise((resolve) => server?.close(resolve));
+    await db?.close();
+    await admin?.query(`DROP DATABASE IF EXISTS ${dbName}`);
+    await admin?.end();
+    if (dataDir) await rm(dataDir, { recursive: true, force: true });
+  });
+
+  const put = (path, body) => fetch(`${base}/${path}`, { method: "PUT", body });
+  const post = (path, body) => fetch(`${base}/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
+
+  it("applies migrations once", async () => {
+    expect(await db.migrate()).toEqual(["001_init.sql", "002_models_and_checks.sql", "003_rollbacks_and_depth.sql"]);
+    expect(await db.migrate()).toEqual([]);
+    expect(await (await fetch(`${base}/health`)).json()).toMatchObject({ ok: true, database: "connected" });
+  });
+
+  it("refuses a manifest before its file, and non-canonical manifests", async () => {
+    expect((await put(`manifests/${h1}`, canonicalizeManifest(m1))).status).toBe(409);
+    expect((await put(`blobs/${sha(evidence1)}`, evidence1)).status).toBe(201);
+    const pretty = JSON.stringify(m1, null, 2);
+    expect((await put(`manifests/${sha(pretty)}`, pretty)).status).toBe(400);
+  });
+
+  it("stores manifests and file metadata", async () => {
+    expect((await put(`manifests/${h1}`, canonicalizeManifest(m1))).status).toBe(201);
+    expect((await put(`manifests/${h1}`, canonicalizeManifest(m1))).status).toBe(201); // idempotent
+    const { rows } = await db.pool.query("SELECT status, task_id, original_file_name, encode(file_hash,'hex') AS file FROM evidence_manifests");
+    expect(rows).toEqual([{ status: "stored", task_id: "submit_document", original_file_name: "submit_document.txt", file: sha(evidence1) }]);
+    expect(await (await fetch(`${base}/manifests/${h1}`)).text()).toBe(canonicalizeManifest(m1));
+  });
+
+  it("the database refuses a manifest whose bytes do not hash to its key", async () => {
+    await expect(db.pool.query(
+      "INSERT INTO evidence_manifests (manifest_hash, canonical_bytes, manifest_json, schema_version, instance_id, step_number, task_id, submitted_by, file_hash, original_file_name) VALUES ($1, $2, '{}', 1, 'x', 1, 't', 'a', $3, 'f')",
+      [Buffer.from("00".repeat(32), "hex"), Buffer.from("other"), Buffer.from(sha(evidence1), "hex")],
+    )).rejects.toThrow(/check constraint/);
+  });
+
+  it("syncs the process from the chain and confirms committed manifests", async () => {
+    const response = await post(`processes/${POLICY}/sync`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ transitions: 4, manifestsConfirmed: 1, currentState: "revision_requested", warnings: [] });
+
+    const process = await (await fetch(`${base}/processes/${POLICY}`)).json();
+    expect(process).toMatchObject({ instanceId: INSTANCE, currentStep: 3, status: "active", creationTxHash: "a0".repeat(32) });
+    expect(process.transitions.map((t) => t.taskId)).toEqual(["create_process", "submit_document", "start_review", "request_revision"]);
+    expect(process.transitions[1].evidence).toMatchObject({ stored: true, status: "confirmed", fileName: "submit_document.txt", byteLength: evidence1.length });
+    // Step 3 commits to evidence the store never received: reported, not hidden.
+    expect(process.transitions[3].evidence).toMatchObject({ stored: false, status: null });
+
+    const audit = (await db.pool.query("SELECT step, manifest_stored FROM evidence_audit ORDER BY step")).rows;
+    expect(audit).toEqual([{ step: 1, manifest_stored: true }, { step: 3, manifest_stored: false }]);
+  });
+
+  it("re-syncing is idempotent and picks up late evidence", async () => {
+    await put(`blobs/${sha(evidence3)}`, evidence3);
+    await put(`manifests/${h3}`, canonicalizeManifest(m3));
+    expect(await (await post(`processes/${POLICY}/sync`)).json()).toMatchObject({ transitions: 4, manifestsConfirmed: 2 });
+    expect((await db.pool.query("SELECT count(*)::int AS n FROM transitions")).rows[0].n).toBe(4);
+    const process = await (await fetch(`${base}/processes/${POLICY}`)).json();
+    expect(process.transitions[3].evidence.status).toBe("confirmed");
+  });
+
+  it("does not confirm a manifest bound to a different step", async () => {
+    const wrong = manifestFor(evidence1, 2, "submit_document");
+    const hash = sha(canonicalizeManifest(wrong));
+    await put(`manifests/${hash}`, canonicalizeManifest(wrong));
+    chain.push(tx("a4".repeat(32), 14, "submitted", 4, hash)); // resubmit pointing at a step-2 manifest
+    await post(`processes/${POLICY}/sync`);
+    const { rows } = await db.pool.query("SELECT status FROM evidence_manifests WHERE manifest_hash = $1", [Buffer.from(hash, "hex")]);
+    expect(rows[0].status).toBe("stored");
+  });
+
+  it("records verification runs and shows the latest per transition", async () => {
+    const ok = await post("verifications", { txHash: "a1".repeat(32), onChainHash: h1, recomputedManifestHash: h1, recomputedFileHash: sha(evidence1), result: "verified", source: "test" });
+    expect(ok.status).toBe(201);
+    await post("verifications", { txHash: "a1".repeat(32), onChainHash: h1, recomputedManifestHash: h1, recomputedFileHash: "00".repeat(32), result: "file_mismatch", source: "test" });
+    expect((await post("verifications", { txHash: "a1".repeat(32), onChainHash: h1, result: "looks fine" })).status).toBe(400);
+    const process = await (await fetch(`${base}/processes/${POLICY}`)).json();
+    expect(process.transitions[1].lastCheck.result).toBe("file_mismatch");
+    expect((await (await fetch(`${base}/processes`)).json()).processes).toHaveLength(1);
+  });
+
+  it("marks never-committed manifests as orphaned after the grace period", async () => {
+    await db.pool.query("UPDATE evidence_manifests SET created_at = now() - interval '2 days' WHERE status = 'stored'");
+    expect(await db.markOrphans(24)).toBe(1);
+  });
+
+  it("imports manifests that were on disk before the database existed", async () => {
+    await db.pool.query("DELETE FROM evidence_manifests WHERE status = 'orphaned'");
+    expect(await importManifestsFromDisk(db, dataDir)).toBe(1);
+    expect(await importManifestsFromDisk(db, dataDir)).toBe(0);
+  });
+
+  it("reports each transition's depth against the tip seen at sync", async () => {
+    koios.tip = async () => ({ height: 14 });
+    koios.securityParam = async () => 3;
+    const result = await (await post(`processes/${POLICY}/sync`)).json();
+    expect(result).toMatchObject({ tipHeight: 14, securityParam: 3, latest: { depth: 1, confirmation: "included" } });
+    const process = await (await fetch(`${base}/processes/${POLICY}`)).json();
+    expect(process.transitions.map((t) => [t.step, t.depth, t.confirmation])).toEqual([
+      [0, 5, "immutable"], [1, 4, "immutable"], [2, 3, "included"], [3, 2, "included"], [4, 1, "included"]]);
+  });
+
+  it("follows a rollback: a replaced step and a vanished step are orphaned, their evidence unconfirmed", async () => {
+    // Fork at height 13: step 3 is now another transaction (same evidence), and step 4 is gone.
+    chain.splice(3, 2, tx("b3".repeat(32), 13, "revision_requested", 3, h3));
+    koios.tip = async () => ({ height: 13 });
+    const result = await (await post(`processes/${POLICY}/sync`)).json();
+    expect(result).toMatchObject({ transitions: 4, currentStep: 3, currentState: "revision_requested" });
+    expect(result.orphaned).toEqual([
+      { txHash: "a3".repeat(32), step: 3, reason: "replaced", replacedBy: "b3".repeat(32) },
+      { txHash: "a4".repeat(32), step: 4, reason: "no_longer_on_chain", replacedBy: null },
+    ]);
+    const confirmedBy = async (hash) => (await db.pool.query("SELECT status, confirmed_tx_hash FROM evidence_manifests WHERE manifest_hash = $1", [Buffer.from(hash, "hex")])).rows[0];
+    expect(await confirmedBy(h3)).toEqual({ status: "confirmed", confirmed_tx_hash: "b3".repeat(32) });
+    const process = await (await fetch(`${base}/processes/${POLICY}`)).json();
+    expect(process.transitions.map((t) => t.txHash)).toEqual(["a0", "a1", "a2", "b3"].map((b) => b.repeat(32)));
+    expect(process.orphaned.map((o) => [o.step, o.reason])).toEqual([[3, "replaced"], [4, "no_longer_on_chain"]]);
+
+    // A deeper rollback removes step 3 altogether: its evidence goes back to stored.
+    chain.splice(3, 1);
+    koios.tip = async () => ({ height: 12 });
+    const deeper = await (await post(`processes/${POLICY}/sync`)).json();
+    expect(deeper).toMatchObject({ transitions: 3, currentStep: 2, currentState: "under_review" });
+    expect(deeper.orphaned).toEqual([{ txHash: "b3".repeat(32), step: 3, reason: "no_longer_on_chain", replacedBy: null }]);
+    expect(await confirmedBy(h3)).toEqual({ status: "stored", confirmed_tx_hash: null });
+    expect((await db.pool.query("SELECT count(*)::int AS n FROM orphaned_transitions")).rows[0].n).toBe(3);
+
+    // Re-syncing the same chain orphans nothing more (idempotent).
+    expect((await (await post(`processes/${POLICY}/sync`)).json()).orphaned).toEqual([]);
+  });
+});

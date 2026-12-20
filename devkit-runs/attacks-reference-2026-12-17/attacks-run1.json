@@ -1,0 +1,180 @@
+{
+  "network": "yaci-devkit",
+  "storeUrl": "http://localhost:8080/api/v1",
+  "policyId": "f5fb660808fc5ab5d7fc1b69c2beec29e7828c6e67975ddc14cdeb78",
+  "finishedAt": "2026-12-17T21:07:09.089Z",
+  "legitimateTxs": [
+    "d2fe350c304f8bdc08f673db632acc6f1b79300d8fffab79f2be7a31ae463086",
+    "761966f961033f0c09207490d988654b90bf75f2d4edb60de4c3740548382e41",
+    "c83d6829fbfe28077478a305c292cc27d97d8949d7c74f65547b66605c97bf44",
+    "119e00f6da18bd4ef728991b337d222390b15819a1fa50c41e937fcfc0f8ca71",
+    "4b8eba9b575d679b4012977af1294349c11441c7a6813a606cf3b8ec3db6394a"
+  ],
+  "attacks": [
+    {
+      "id": "A1",
+      "attack": "Applicant performs Start review and signs it with the applicant key",
+      "rule": "required signer is the task's role key",
+      "attacker": "applicant",
+      "state": "submitted",
+      "evaluator": "rejected: script evaluation failed",
+      "node": "rejected: ValidationTagMismatch (IsValid True): the PlutusV3 validator failed (phase 2)",
+      "outcome": "Rejected by validator",
+      "evaluatorRaw": "Yaci Store could not evaluate the transaction (400): {\"status_code\":400,\"error\":\"Bad Request\",\"message\":\"{\\n \\\"type\\\" : \\\"jsonwsp/response\\\",\\n \\\"version\\\" : \\\"1.0\\\",\\n \\\"servicename\\\" : \\\"ogmios\\\",\\n \\\"methodname\\\" : \\\"EvaluateTx\\\",\\n \\\"result\\\" : {\\n \\\"EvaluationFailure\\\" : {\\n \\\"message\\\" : \\\"Error evaluated\\\\nat :1:0 - 1:0\\\\nspent budget: { mem: 0.105021, cpu: 34.046985 }\\\\nlogs: \\\"\\n }\\n }\\n}\"}",
+      "nodeRaw": "The devnet rejected the transaction (400): {\"status_code\":400,\"error\":\"400 BAD_REQUEST\",\"message\":\"{\\\"contents\\\":{\\\"contents\\\":{\\\"contents\\\":{\\\"era\\\":\\\"ShelleyBasedEraConway\\\",\\\"error\\\":[\\\"ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure \\\\\\\"\\\\\\\\nThe PlutusV3 script failed:\\\\\\\\nBase64-encoded script bytes:\\\\\\\\n\\\\\\\\\\\\\\\"WQmTAQEAMyIpgAq6Kroaugqrn6q56qudq5qbrgAkiIiIiWYAMwATAEN1QBMjAIMAkwCTAJMAkwCTAJMAkwCQAZGAQYBJgEmASADNw6QAE3DpABTcOkAJNw6QA03DpAETcOkAVIwCDAJABkRkZGYAIAIAhEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1ZgFgBQBUAlEzAEAEMA8ANAJG64wCQATAMABQCgpet72xgkYBBgEmASADIjIzABABADIlmACADFL1wRMyJZgAmAKAFEzAMACMwBABAAYmYAgAgAKAQMAsAEwDAAUAlIwCDAJMAkwCTAJABm4dIEBIiIiIiIiIimACYC4B8wFgD5EswATAOMBQ3VABRMjIyMjIyMjIymACbrjAhABm64wIQCZuuMCEAibrTAhAGm64wIQBZuuMCEASbrjAhADm64wIQAkiIiIiWYAJgVAExMjJZgAmBCADFZgAmBQbqgAoCkWQKUVmACYEAAMVmACYFBuqACgKRZApRWYAJgPgAxWYAJgUG6oAKApFkClFZgAmA8ADFZgAmBQbqgAoCkWQKUVmACYDoAMVmACYFBuqACgKRZApRWYAJgOAAxWYAJgUG6oAKApFkClFkCYgTECYgTECYgTDAmN1QAJgUgHxZAnDAhABMCAAEwHwATAeABMB0AEwHAATAbABMBoAEwFTdUAFFkBNIiMjMiMwAgAgASJZgAgAwA4mRkswATNyIAwAMVmACZuPAGABibrTAbACgCoDKJmAIAIYD4AaAyN1xgMgAmA4ACgNDMAkAQAMUgAEiIjI…"
+    },
+    {
+      "id": "A2",
+      "attack": "Applicant lists the reviewer as required signer but cannot sign for it",
+      "rule": "ledger: every required signer must sign (phase 1)",
+      "attacker": "applicant",
+      "state": "submitted",
+      "evaluator": "accepted",
+      "node": "rejected: MissingVKeyWitnessesUTXOW: a required signer did not sign (phase 1)",
+      "outcome": "Rejected by ledger",
+      "nodeRaw": "The devnet rejected the transaction (400): {\"status_code\":400,\"error\":\"400 BAD_REQUEST\",\"message\":\"{\\\"contents\\\":{\\\"contents\\\":{\\\"contents\\\":{\\\"era\\\":\\\"ShelleyBasedEraConway\\\",\\\"error\\\":[\\\"ConwayUtxowFailure (MissingVKeyWitnessesUTXOW (NonEmptySet (fromList [KeyHash {unKeyHash = \\\\\\\"17293ac9d94cad2393c1f07c6218235202bfa283681e2487c4efa3b9\\\\\\\"}])))\\\"],\\\"kind\\\":\\\"ShelleyTxValidationError\\\"},\\\"tag\\\":\\\"TxValidationErrorInCardanoMode\\\"},\\\"tag\\\":\\\"TxCmdTxSubmitValidationError\\\"},\\\"tag\\\":\\\"TxSubmitFail\\\"}\"}"
+    },
+    {
+      "id": "A3",
+      "attack": "Manager approves straight from Submitted, skipping review",
+      "rule": "next_state(current, task) must exist",
+      "attacker": "manager",
+      "state": "submitted",
+      "evaluator": "rejected: script evaluation failed",
+      "node": "rejected: ValidationTagMismatch (IsValid True): the PlutusV3 validator failed (phase 2)",
+      "outcome": "Rejected by validator",
+      "evaluatorRaw": "Yaci Store could not evaluate the transaction (400): {\"status_code\":400,\"error\":\"Bad Request\",\"message\":\"{\\n \\\"type\\\" : \\\"jsonwsp/response\\\",\\n \\\"version\\\" : \\\"1.0\\\",\\n \\\"servicename\\\" : \\\"ogmios\\\",\\n \\\"methodname\\\" : \\\"EvaluateTx\\\",\\n \\\"result\\\" : {\\n \\\"EvaluationFailure\\\" : {\\n \\\"message\\\" : \\\"Error evaluated\\\\nat :1:0 - 1:0\\\\nspent budget: { mem: 0.089272, cpu: 28.603380 }\\\\nlogs: \\\"\\n }\\n }\\n}\"}",
+      "nodeRaw": "The devnet rejected the transaction (400): {\"status_code\":400,\"error\":\"400 BAD_REQUEST\",\"message\":\"{\\\"contents\\\":{\\\"contents\\\":{\\\"contents\\\":{\\\"era\\\":\\\"ShelleyBasedEraConway\\\",\\\"error\\\":[\\\"ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure \\\\\\\"\\\\\\\\nThe PlutusV3 script failed:\\\\\\\\nBase64-encoded script bytes:\\\\\\\\n\\\\\\\\\\\\\\\"WQmTAQEAMyIpgAq6Kroaugqrn6q56qudq5qbrgAkiIiIiWYAMwATAEN1QBMjAIMAkwCTAJMAkwCTAJMAkwCQAZGAQYBJgEmASADNw6QAE3DpABTcOkAJNw6QA03DpAETcOkAVIwCDAJABkRkZGYAIAIAhEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1ZgFgBQBUAlEzAEAEMA8ANAJG64wCQATAMABQCgpet72xgkYBBgEmASADIjIzABABADIlmACADFL1wRMyJZgAmAKAFEzAMACMwBABAAYmYAgAgAKAQMAsAEwDAAUAlIwCDAJMAkwCTAJABm4dIEBIiIiIiIiIimACYC4B8wFgD5EswATAOMBQ3VABRMjIyMjIyMjIymACbrjAhABm64wIQCZuuMCEAibrTAhAGm64wIQBZuuMCEASbrjAhADm64wIQAkiIiIiWYAJgVAExMjJZgAmBCADFZgAmBQbqgAoCkWQKUVmACYEAAMVmACYFBuqACgKRZApRWYAJgPgAxWYAJgUG6oAKApFkClFZgAmA8ADFZgAmBQbqgAoCkWQKUVmACYDoAMVmACYFBuqACgKRZApRWYAJgOAAxWYAJgUG6oAKApFkClFkCYgTECYgTECYgTDAmN1QAJgUgHxZAnDAhABMCAAEwHwATAeABMB0AEwHAATAbABMBoAEwFTdUAFFkBNIiMjMiMwAgAgASJZgAgAwA4mRkswATNyIAwAMVmACZuPAGABibrTAbACgCoDKJmAIAIYD4AaAyN1xgMgAmA4ACgNDMAkAQAMUgAEiIjI…"
+    },
+    {
+      "id": "A4",
+      "attack": "Reviewer starts review but writes step + 2",
+      "rule": "next.step == current.step + 1",
+      "attacker": "reviewer",
+      "state": "submitted",
+      "evaluator": "rejected: script evaluation failed",
+      "node": "rejected: ValidationTagMismatch (IsValid True): the PlutusV3 validator failed (phase 2)",
+      "outcome": "Rejected by validator",
+      "evaluatorRaw": "Yaci Store could not evaluate the transaction (400): {\"status_code\":400,\"error\":\"Bad Request\",\"message\":\"{\\n \\\"type\\\" : \\\"jsonwsp/response\\\",\\n \\\"version\\\" : \\\"1.0\\\",\\n \\\"servicename\\\" : \\\"ogmios\\\",\\n \\\"methodname\\\" : \\\"EvaluateTx\\\",\\n \\\"result\\\" : {\\n \\\"EvaluationFailure\\\" : {\\n \\\"message\\\" : \\\"Error evaluated\\\\nat :1:0 - 1:0\\\\nspent budget: { mem: 0.207906, cpu: 72.316490 }\\\\nlogs: \\\"\\n }\\n }\\n}\"}",
+      "nodeRaw": "The devnet rejected the transaction (400): {\"status_code\":400,\"error\":\"400 BAD_REQUEST\",\"message\":\"{\\\"contents\\\":{\\\"contents\\\":{\\\"contents\\\":{\\\"era\\\":\\\"ShelleyBasedEraConway\\\",\\\"error\\\":[\\\"ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure \\\\\\\"\\\\\\\\nThe PlutusV3 script failed:\\\\\\\\nBase64-encoded script bytes:\\\\\\\\n\\\\\\\\\\\\\\\"WQmTAQEAMyIpgAq6Kroaugqrn6q56qudq5qbrgAkiIiIiWYAMwATAEN1QBMjAIMAkwCTAJMAkwCTAJMAkwCQAZGAQYBJgEmASADNw6QAE3DpABTcOkAJNw6QA03DpAETcOkAVIwCDAJABkRkZGYAIAIAhEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1ZgFgBQBUAlEzAEAEMA8ANAJG64wCQATAMABQCgpet72xgkYBBgEmASADIjIzABABADIlmACADFL1wRMyJZgAmAKAFEzAMACMwBABAAYmYAgAgAKAQMAsAEwDAAUAlIwCDAJMAkwCTAJABm4dIEBIiIiIiIiIimACYC4B8wFgD5EswATAOMBQ3VABRMjIyMjIyMjIymACbrjAhABm64wIQCZuuMCEAibrTAhAGm64wIQBZuuMCEASbrjAhADm64wIQAkiIiIiWYAJgVAExMjJZgAmBCADFZgAmBQbqgAoCkWQKUVmACYEAAMVmACYFBuqACgKRZApRWYAJgPgAxWYAJgUG6oAKApFkClFZgAmA8ADFZgAmBQbqgAoCkWQKUVmACYDoAMVmACYFBuqACgKRZApRWYAJgOAAxWYAJgUG6oAKApFkClFkCYgTECYgTECYgTDAmN1QAJgUgHxZAnDAhABMCAAEwHwATAeABMB0AEwHAATAbABMBoAEwFTdUAFFkBNIiMjMiMwAgAgASJZgAgAwA4mRkswATNyIAwAMVmACZuPAGABibrTAbACgCoDKJmAIAIYD4AaAyN1xgMgAmA4ACgNDMAkAQAMUgAEiIjI…"
+    },
+    {
+      "id": "A5",
+      "attack": "Reviewer starts review and makes itself the manager",
+      "rule": "role keys unchanged",
+      "attacker": "reviewer",
+      "state": "submitted",
+      "evaluator": "rejected: script evaluation failed",
+      "node": "rejected: ValidationTagMismatch (IsValid True): the PlutusV3 validator failed (phase 2)",
+      "outcome": "Rejected by validator",
+      "evaluatorRaw": "Yaci Store could not evaluate the transaction (400): {\"status_code\":400,\"error\":\"Bad Request\",\"message\":\"{\\n \\\"type\\\" : \\\"jsonwsp/response\\\",\\n \\\"version\\\" : \\\"1.0\\\",\\n \\\"servicename\\\" : \\\"ogmios\\\",\\n \\\"methodname\\\" : \\\"EvaluateTx\\\",\\n \\\"result\\\" : {\\n \\\"EvaluationFailure\\\" : {\\n \\\"message\\\" : \\\"Error evaluated\\\\nat :1:0 - 1:0\\\\nspent budget: { mem: 0.193186, cpu: 65.627475 }\\\\nlogs: \\\"\\n }\\n }\\n}\"}",
+      "nodeRaw": "The devnet rejected the transaction (400): {\"status_code\":400,\"error\":\"400 BAD_REQUEST\",\"message\":\"{\\\"contents\\\":{\\\"contents\\\":{\\\"contents\\\":{\\\"era\\\":\\\"ShelleyBasedEraConway\\\",\\\"error\\\":[\\\"ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure \\\\\\\"\\\\\\\\nThe PlutusV3 script failed:\\\\\\\\nBase64-encoded script bytes:\\\\\\\\n\\\\\\\\\\\\\\\"WQmTAQEAMyIpgAq6Kroaugqrn6q56qudq5qbrgAkiIiIiWYAMwATAEN1QBMjAIMAkwCTAJMAkwCTAJMAkwCQAZGAQYBJgEmASADNw6QAE3DpABTcOkAJNw6QA03DpAETcOkAVIwCDAJABkRkZGYAIAIAhEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1ZgFgBQBUAlEzAEAEMA8ANAJG64wCQATAMABQCgpet72xgkYBBgEmASADIjIzABABADIlmACADFL1wRMyJZgAmAKAFEzAMACMwBABAAYmYAgAgAKAQMAsAEwDAAUAlIwCDAJMAkwCTAJABm4dIEBIiIiIiIiIimACYC4B8wFgD5EswATAOMBQ3VABRMjIyMjIyMjIymACbrjAhABm64wIQCZuuMCEAibrTAhAGm64wIQBZuuMCEASbrjAhADm64wIQAkiIiIiWYAJgVAExMjJZgAmBCADFZgAmBQbqgAoCkWQKUVmACYEAAMVmACYFBuqACgKRZApRWYAJgPgAxWYAJgUG6oAKApFkClFZgAmA8ADFZgAmBQbqgAoCkWQKUVmACYDoAMVmACYFBuqACgKRZApRWYAJgOAAxWYAJgUG6oAKApFkClFkCYgTECYgTECYgTDAmN1QAJgUgHxZAnDAhABMCAAEwHwATAeABMB0AEwHAATAbABMBoAEwFTdUAFFkBNIiMjMiMwAgAgASJZgAgAwA4mRkswATNyIAwAMVmACZuPAGABibrTAbACgCoDKJmAIAIYD4AaAyN1xgMgAmA4ACgNDMAkAQAMUgAEiIjI…"
+    },
+    {
+      "id": "A6",
+      "attack": "Reviewer starts review and swaps the BPMN model hash",
+      "rule": "model hash unchanged",
+      "attacker": "reviewer",
+      "state": "submitted",
+      "evaluator": "rejected: script evaluation failed",
+      "node": "rejected: ValidationTagMismatch (IsValid True): the PlutusV3 validator failed (phase 2)",
+      "outcome": "Rejected by validator",
+      "evaluatorRaw": "Yaci Store could not evaluate the transaction (400): {\"status_code\":400,\"error\":\"Bad Request\",\"message\":\"{\\n \\\"type\\\" : \\\"jsonwsp/response\\\",\\n \\\"version\\\" : \\\"1.0\\\",\\n \\\"servicename\\\" : \\\"ogmios\\\",\\n \\\"methodname\\\" : \\\"EvaluateTx\\\",\\n \\\"result\\\" : {\\n \\\"EvaluationFailure\\\" : {\\n \\\"message\\\" : \\\"Error evaluated\\\\nat :1:0 - 1:0\\\\nspent budget: { mem: 0.175552, cpu: 58.699041 }\\\\nlogs: \\\"\\n }\\n }\\n}\"}",
+      "nodeRaw": "The devnet rejected the transaction (400): {\"status_code\":400,\"error\":\"400 BAD_REQUEST\",\"message\":\"{\\\"contents\\\":{\\\"contents\\\":{\\\"contents\\\":{\\\"era\\\":\\\"ShelleyBasedEraConway\\\",\\\"error\\\":[\\\"ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure \\\\\\\"\\\\\\\\nThe PlutusV3 script failed:\\\\\\\\nBase64-encoded script bytes:\\\\\\\\n\\\\\\\\\\\\\\\"WQmTAQEAMyIpgAq6Kroaugqrn6q56qudq5qbrgAkiIiIiWYAMwATAEN1QBMjAIMAkwCTAJMAkwCTAJMAkwCQAZGAQYBJgEmASADNw6QAE3DpABTcOkAJNw6QA03DpAETcOkAVIwCDAJABkRkZGYAIAIAhEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1ZgFgBQBUAlEzAEAEMA8ANAJG64wCQATAMABQCgpet72xgkYBBgEmASADIjIzABABADIlmACADFL1wRMyJZgAmAKAFEzAMACMwBABAAYmYAgAgAKAQMAsAEwDAAUAlIwCDAJMAkwCTAJABm4dIEBIiIiIiIiIimACYC4B8wFgD5EswATAOMBQ3VABRMjIyMjIyMjIymACbrjAhABm64wIQCZuuMCEAibrTAhAGm64wIQBZuuMCEASbrjAhADm64wIQAkiIiIiWYAJgVAExMjJZgAmBCADFZgAmBQbqgAoCkWQKUVmACYEAAMVmACYFBuqACgKRZApRWYAJgPgAxWYAJgUG6oAKApFkClFZgAmA8ADFZgAmBQbqgAoCkWQKUVmACYDoAMVmACYFBuqACgKRZApRWYAJgOAAxWYAJgUG6oAKApFkClFkCYgTECYgTECYgTDAmN1QAJgUgHxZAnDAhABMCAAEwHwATAeABMB0AEwHAATAbABMBoAEwFTdUAFFkBNIiMjMiMwAgAgASJZgAgAwA4mRkswATNyIAwAMVmACZuPAGABibrTAbACgCoDKJmAIAIYD4AaAyN1xgMgAmA4ACgNDMAkAQAMUgAEiIjI…"
+    },
+    {
+      "id": "A7",
+      "attack": "Reviewer sends the state token and its ADA to its own wallet",
+      "rule": "exactly one continuing output at the script address holds the token",
+      "attacker": "reviewer",
+      "state": "submitted",
+      "evaluator": "rejected: script evaluation failed",
+      "node": "rejected: ValidationTagMismatch (IsValid True): the PlutusV3 validator failed (phase 2)",
+      "outcome": "Rejected by validator",
+      "evaluatorRaw": "Yaci Store could not evaluate the transaction (400): {\"status_code\":400,\"error\":\"Bad Request\",\"message\":\"{\\n \\\"type\\\" : \\\"jsonwsp/response\\\",\\n \\\"version\\\" : \\\"1.0\\\",\\n \\\"servicename\\\" : \\\"ogmios\\\",\\n \\\"methodname\\\" : \\\"EvaluateTx\\\",\\n \\\"result\\\" : {\\n \\\"EvaluationFailure\\\" : {\\n \\\"message\\\" : \\\"Builtin error: TailList Apply(Force(Builtin(TailList)), Const(List(Data,List()))), caused by java.lang.UnsupportedOperationException: tail of empty list\\\\nat :1:0 - 1:0\\\\nspent budget: { mem: 0.124878, cpu: 42.705639 }\\\\nlogs: \\\"\\n }\\n }\\n}\"}",
+      "nodeRaw": "The devnet rejected the transaction (400): {\"status_code\":400,\"error\":\"400 BAD_REQUEST\",\"message\":\"{\\\"contents\\\":{\\\"contents\\\":{\\\"contents\\\":{\\\"era\\\":\\\"ShelleyBasedEraConway\\\",\\\"error\\\":[\\\"ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure \\\\\\\"\\\\\\\\nThe PlutusV3 script failed:\\\\\\\\nBase64-encoded script bytes:\\\\\\\\n\\\\\\\\\\\\\\\"WQmTAQEAMyIpgAq6Kroaugqrn6q56qudq5qbrgAkiIiIiWYAMwATAEN1QBMjAIMAkwCTAJMAkwCTAJMAkwCQAZGAQYBJgEmASADNw6QAE3DpABTcOkAJNw6QA03DpAETcOkAVIwCDAJABkRkZGYAIAIAhEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1ZgFgBQBUAlEzAEAEMA8ANAJG64wCQATAMABQCgpet72xgkYBBgEmASADIjIzABABADIlmACADFL1wRMyJZgAmAKAFEzAMACMwBABAAYmYAgAgAKAQMAsAEwDAAUAlIwCDAJMAkwCTAJABm4dIEBIiIiIiIiIimACYC4B8wFgD5EswATAOMBQ3VABRMjIyMjIyMjIymACbrjAhABm64wIQCZuuMCEAibrTAhAGm64wIQBZuuMCEASbrjAhADm64wIQAkiIiIiWYAJgVAExMjJZgAmBCADFZgAmBQbqgAoCkWQKUVmACYEAAMVmACYFBuqACgKRZApRWYAJgPgAxWYAJgUG6oAKApFkClFZgAmA8ADFZgAmBQbqgAoCkWQKUVmACYDoAMVmACYFBuqACgKRZApRWYAJgOAAxWYAJgUG6oAKApFkClFkCYgTECYgTECYgTDAmN1QAJgUgHxZAnDAhABMCAAEwHwATAeABMB0AEwHAATAbABMBoAEwFTdUAFFkBNIiMjMiMwAgAgASJZgAgAwA4mRkswATNyIAwAMVmACZuPAGABibrTAbACgCoDKJmAIAIYD4AaAyN1xgMgAmA4ACgNDMAkAQAMUgAEiIjI…"
+    },
+    {
+      "id": "A8",
+      "attack": "Reviewer starts review and keeps 1 of the 3 locked ADA",
+      "rule": "continuing value equals input value",
+      "attacker": "reviewer",
+      "state": "submitted",
+      "evaluator": "rejected: script evaluation failed",
+      "node": "rejected: ValidationTagMismatch (IsValid True): the PlutusV3 validator failed (phase 2)",
+      "outcome": "Rejected by validator",
+      "evaluatorRaw": "Yaci Store could not evaluate the transaction (400): {\"status_code\":400,\"error\":\"Bad Request\",\"message\":\"{\\n \\\"type\\\" : \\\"jsonwsp/response\\\",\\n \\\"version\\\" : \\\"1.0\\\",\\n \\\"servicename\\\" : \\\"ogmios\\\",\\n \\\"methodname\\\" : \\\"EvaluateTx\\\",\\n \\\"result\\\" : {\\n \\\"EvaluationFailure\\\" : {\\n \\\"message\\\" : \\\"Error evaluated\\\\nat :1:0 - 1:0\\\\nspent budget: { mem: 0.216177, cpu: 77.664427 }\\\\nlogs: \\\"\\n }\\n }\\n}\"}",
+      "nodeRaw": "The devnet rejected the transaction (400): {\"status_code\":400,\"error\":\"400 BAD_REQUEST\",\"message\":\"{\\\"contents\\\":{\\\"contents\\\":{\\\"contents\\\":{\\\"era\\\":\\\"ShelleyBasedEraConway\\\",\\\"error\\\":[\\\"ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure \\\\\\\"\\\\\\\\nThe PlutusV3 script failed:\\\\\\\\nBase64-encoded script bytes:\\\\\\\\n\\\\\\\\\\\\\\\"WQmTAQEAMyIpgAq6Kroaugqrn6q56qudq5qbrgAkiIiIiWYAMwATAEN1QBMjAIMAkwCTAJMAkwCTAJMAkwCQAZGAQYBJgEmASADNw6QAE3DpABTcOkAJNw6QA03DpAETcOkAVIwCDAJABkRkZGYAIAIAhEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1ZgFgBQBUAlEzAEAEMA8ANAJG64wCQATAMABQCgpet72xgkYBBgEmASADIjIzABABADIlmACADFL1wRMyJZgAmAKAFEzAMACMwBABAAYmYAgAgAKAQMAsAEwDAAUAlIwCDAJMAkwCTAJABm4dIEBIiIiIiIiIimACYC4B8wFgD5EswATAOMBQ3VABRMjIyMjIyMjIymACbrjAhABm64wIQCZuuMCEAibrTAhAGm64wIQBZuuMCEASbrjAhADm64wIQAkiIiIiWYAJgVAExMjJZgAmBCADFZgAmBQbqgAoCkWQKUVmACYEAAMVmACYFBuqACgKRZApRWYAJgPgAxWYAJgUG6oAKApFkClFZgAmA8ADFZgAmBQbqgAoCkWQKUVmACYDoAMVmACYFBuqACgKRZApRWYAJgOAAxWYAJgUG6oAKApFkClFkCYgTECYgTECYgTDAmN1QAJgUgHxZAnDAhABMCAAEwHwATAeABMB0AEwHAATAbABMBoAEwFTdUAFFkBNIiMjMiMwAgAgASJZgAgAwA4mRkswATNyIAwAMVmACZuPAGABibrTAbACgCoDKJmAIAIYD4AaAyN1xgMgAmA4ACgNDMAkAQAMUgAEiIjI…"
+    },
+    {
+      "id": "A9",
+      "attack": "Applicant mints another PROCESS token under the process policy",
+      "rule": "one-shot policy: the seed UTxO must be spent",
+      "attacker": "applicant",
+      "state": "submitted",
+      "evaluator": "rejected: script evaluation failed",
+      "node": "rejected: ValidationTagMismatch (IsValid True): the PlutusV3 validator failed (phase 2)",
+      "outcome": "Rejected by validator",
+      "evaluatorRaw": "Yaci Store could not evaluate the transaction (400): {\"status_code\":400,\"error\":\"Bad Request\",\"message\":\"{\\n \\\"type\\\" : \\\"jsonwsp/response\\\",\\n \\\"version\\\" : \\\"1.0\\\",\\n \\\"servicename\\\" : \\\"ogmios\\\",\\n \\\"methodname\\\" : \\\"EvaluateTx\\\",\\n \\\"result\\\" : {\\n \\\"EvaluationFailure\\\" : {\\n \\\"message\\\" : \\\"Error evaluated\\\\nat :1:0 - 1:0\\\\nspent budget: { mem: 0.037847, cpu: 12.217047 }\\\\nlogs: \\\"\\n }\\n }\\n}\"}",
+      "nodeRaw": "The devnet rejected the transaction (400): {\"status_code\":400,\"error\":\"400 BAD_REQUEST\",\"message\":\"{\\\"contents\\\":{\\\"contents\\\":{\\\"contents\\\":{\\\"era\\\":\\\"ShelleyBasedEraConway\\\",\\\"error\\\":[\\\"ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure \\\\\\\"\\\\\\\\nThe PlutusV3 script failed:\\\\\\\\nBase64-encoded script bytes:\\\\\\\\n\\\\\\\\\\\\\\\"WQmTAQEAMyIpgAq6Kroaugqrn6q56qudq5qbrgAkiIiIiWYAMwATAEN1QBMjAIMAkwCTAJMAkwCTAJMAkwCQAZGAQYBJgEmASADNw6QAE3DpABTcOkAJNw6QA03DpAETcOkAVIwCDAJABkRkZGYAIAIAhEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1ZgFgBQBUAlEzAEAEMA8ANAJG64wCQATAMABQCgpet72xgkYBBgEmASADIjIzABABADIlmACADFL1wRMyJZgAmAKAFEzAMACMwBABAAYmYAgAgAKAQMAsAEwDAAUAlIwCDAJMAkwCTAJABm4dIEBIiIiIiIiIimACYC4B8wFgD5EswATAOMBQ3VABRMjIyMjIyMjIymACbrjAhABm64wIQCZuuMCEAibrTAhAGm64wIQBZuuMCEASbrjAhADm64wIQAkiIiIiWYAJgVAExMjJZgAmBCADFZgAmBQbqgAoCkWQKUVmACYEAAMVmACYFBuqACgKRZApRWYAJgPgAxWYAJgUG6oAKApFkClFZgAmA8ADFZgAmBQbqgAoCkWQKUVmACYDoAMVmACYFBuqACgKRZApRWYAJgOAAxWYAJgUG6oAKApFkClFkCYgTECYgTECYgTDAmN1QAJgUgHxZAnDAhABMCAAEwHwATAeABMB0AEwHAATAbABMBoAEwFTdUAFFkBNIiMjMiMwAgAgASJZgAgAwA4mRkswATNyIAwAMVmACZuPAGABibrTAbACgCoDKJmAIAIYD4AaAyN1xgMgAmA4ACgNDMAkAQAMUgAEiIjI…"
+    },
+    {
+      "id": "A10",
+      "attack": "Archivist pays 3 ADA to the script address with a datum claiming Archived, step 7",
+      "rule": "only the output holding the thread token is authentic",
+      "attacker": "archivist",
+      "state": "submitted",
+      "evaluator": "accepted",
+      "node": "accepted",
+      "outcome": "Ignored by app and indexer",
+      "txHash": "86c59def73604c2cb5a99c352b22abdab9c7ebbea2625643fb56fb4b5bc1bf50"
+    },
+    {
+      "id": "A11",
+      "attack": "Archivist mints its own token named PROCESS and locks it at the script address with an Archived datum",
+      "rule": "the token must be under the process policy",
+      "attacker": "archivist",
+      "state": "submitted",
+      "evaluator": "accepted",
+      "node": "accepted",
+      "outcome": "Ignored by app and indexer",
+      "txHash": "7da430c960a9ea4215bf24db0ca6ef0b6de7ddb4cf7ee8e3aef80f1cd05cca32"
+    },
+    {
+      "id": "A12",
+      "attack": "Manager approves with an empty evidence commitment",
+      "rule": "tasks that require evidence carry a 32-byte hash",
+      "attacker": "manager",
+      "state": "under_review",
+      "evaluator": "rejected: script evaluation failed",
+      "node": "rejected: ValidationTagMismatch (IsValid True): the PlutusV3 validator failed (phase 2)",
+      "outcome": "Rejected by validator",
+      "evaluatorRaw": "Yaci Store could not evaluate the transaction (400): {\"status_code\":400,\"error\":\"Bad Request\",\"message\":\"{\\n \\\"type\\\" : \\\"jsonwsp/response\\\",\\n \\\"version\\\" : \\\"1.0\\\",\\n \\\"servicename\\\" : \\\"ogmios\\\",\\n \\\"methodname\\\" : \\\"EvaluateTx\\\",\\n \\\"result\\\" : {\\n \\\"EvaluationFailure\\\" : {\\n \\\"message\\\" : \\\"Error evaluated\\\\nat :1:0 - 1:0\\\\nspent budget: { mem: 0.119778, cpu: 38.829776 }\\\\nlogs: \\\"\\n }\\n }\\n}\"}",
+      "nodeRaw": "The devnet rejected the transaction (400): {\"status_code\":400,\"error\":\"400 BAD_REQUEST\",\"message\":\"{\\\"contents\\\":{\\\"contents\\\":{\\\"contents\\\":{\\\"era\\\":\\\"ShelleyBasedEraConway\\\",\\\"error\\\":[\\\"ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure \\\\\\\"\\\\\\\\nThe PlutusV3 script failed:\\\\\\\\nBase64-encoded script bytes:\\\\\\\\n\\\\\\\\\\\\\\\"WQmTAQEAMyIpgAq6Kroaugqrn6q56qudq5qbrgAkiIiIiWYAMwATAEN1QBMjAIMAkwCTAJMAkwCTAJMAkwCQAZGAQYBJgEmASADNw6QAE3DpABTcOkAJNw6QA03DpAETcOkAVIwCDAJABkRkZGYAIAIAhEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1ZgFgBQBUAlEzAEAEMA8ANAJG64wCQATAMABQCgpet72xgkYBBgEmASADIjIzABABADIlmACADFL1wRMyJZgAmAKAFEzAMACMwBABAAYmYAgAgAKAQMAsAEwDAAUAlIwCDAJMAkwCTAJABm4dIEBIiIiIiIiIimACYC4B8wFgD5EswATAOMBQ3VABRMjIyMjIyMjIymACbrjAhABm64wIQCZuuMCEAibrTAhAGm64wIQBZuuMCEASbrjAhADm64wIQAkiIiIiWYAJgVAExMjJZgAmBCADFZgAmBQbqgAoCkWQKUVmACYEAAMVmACYFBuqACgKRZApRWYAJgPgAxWYAJgUG6oAKApFkClFZgAmA8ADFZgAmBQbqgAoCkWQKUVmACYDoAMVmACYFBuqACgKRZApRWYAJgOAAxWYAJgUG6oAKApFkClFkCYgTECYgTECYgTDAmN1QAJgUgHxZAnDAhABMCAAEwHwATAeABMB0AEwHAATAbABMBoAEwFTdUAFFkBNIiMjMiMwAgAgASJZgAgAwA4mRkswATNyIAwAMVmACZuPAGABibrTAbACgCoDKJmAIAIYD4AaAyN1xgMgAmA4ACgNDMAkAQAMUgAEiIjI…"
+    },
+    {
+      "id": "A13",
+      "attack": "Manager approves, committing one evidence hash in the redeemer and another in the datum",
+      "rule": "next.latest_evidence_hash == redeemer evidence hash",
+      "attacker": "manager",
+      "state": "under_review",
+      "evaluator": "rejected: script evaluation failed",
+      "node": "rejected: ValidationTagMismatch (IsValid True): the PlutusV3 validator failed (phase 2)",
+      "outcome": "Rejected by validator",
+      "evaluatorRaw": "Yaci Store could not evaluate the transaction (400): {\"status_code\":400,\"error\":\"Bad Request\",\"message\":\"{\\n \\\"type\\\" : \\\"jsonwsp/response\\\",\\n \\\"version\\\" : \\\"1.0\\\",\\n \\\"servicename\\\" : \\\"ogmios\\\",\\n \\\"methodname\\\" : \\\"EvaluateTx\\\",\\n \\\"result\\\" : {\\n \\\"EvaluationFailure\\\" : {\\n \\\"message\\\" : \\\"Error evaluated\\\\nat :1:0 - 1:0\\\\nspent budget: { mem: 0.224042, cpu: 77.898043 }\\\\nlogs: \\\"\\n }\\n }\\n}\"}",
+      "nodeRaw": "The devnet rejected the transaction (400): {\"status_code\":400,\"error\":\"400 BAD_REQUEST\",\"message\":\"{\\\"contents\\\":{\\\"contents\\\":{\\\"contents\\\":{\\\"era\\\":\\\"ShelleyBasedEraConway\\\",\\\"error\\\":[\\\"ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure \\\\\\\"\\\\\\\\nThe PlutusV3 script failed:\\\\\\\\nBase64-encoded script bytes:\\\\\\\\n\\\\\\\\\\\\\\\"WQmTAQEAMyIpgAq6Kroaugqrn6q56qudq5qbrgAkiIiIiWYAMwATAEN1QBMjAIMAkwCTAJMAkwCTAJMAkwCQAZGAQYBJgEmASADNw6QAE3DpABTcOkAJNw6QA03DpAETcOkAVIwCDAJABkRkZGYAIAIAhEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1ZgFgBQBUAlEzAEAEMA8ANAJG64wCQATAMABQCgpet72xgkYBBgEmASADIjIzABABADIlmACADFL1wRMyJZgAmAKAFEzAMACMwBABAAYmYAgAgAKAQMAsAEwDAAUAlIwCDAJMAkwCTAJABm4dIEBIiIiIiIiIimACYC4B8wFgD5EswATAOMBQ3VABRMjIyMjIyMjIymACbrjAhABm64wIQCZuuMCEAibrTAhAGm64wIQBZuuMCEASbrjAhADm64wIQAkiIiIiWYAJgVAExMjJZgAmBCADFZgAmBQbqgAoCkWQKUVmACYEAAMVmACYFBuqACgKRZApRWYAJgPgAxWYAJgUG6oAKApFkClFZgAmA8ADFZgAmBQbqgAoCkWQKUVmACYDoAMVmACYFBuqACgKRZApRWYAJgOAAxWYAJgUG6oAKApFkClFkCYgTECYgTECYgTDAmN1QAJgUgHxZAnDAhABMCAAEwHwATAeABMB0AEwHAATAbABMBoAEwFTdUAFFkBNIiMjMiMwAgAgASJZgAgAwA4mRkswATNyIAwAMVmACZuPAGABibrTAbACgCoDKJmAIAIYD4AaAyN1xgMgAmA4ACgNDMAkAQAMUgAEiIjI…"
+    },
+    {
+      "id": "A14",
+      "attack": "Archivist archives but smuggles in an evidence hash",
+      "rule": "tasks without evidence carry an empty hash",
+      "attacker": "archivist",
+      "state": "approved",
+      "evaluator": "rejected: script evaluation failed",
+      "node": "rejected: ValidationTagMismatch (IsValid True): the PlutusV3 validator failed (phase 2)",
+      "outcome": "Rejected by validator",
+      "evaluatorRaw": "Yaci Store could not evaluate the transaction (400): {\"status_code\":400,\"error\":\"Bad Request\",\"message\":\"{\\n \\\"type\\\" : \\\"jsonwsp/response\\\",\\n \\\"version\\\" : \\\"1.0\\\",\\n \\\"servicename\\\" : \\\"ogmios\\\",\\n \\\"methodname\\\" : \\\"EvaluateTx\\\",\\n \\\"result\\\" : {\\n \\\"EvaluationFailure\\\" : {\\n \\\"message\\\" : \\\"Error evaluated\\\\nat :1:0 - 1:0\\\\nspent budget: { mem: 0.121504, cpu: 39.396393 }\\\\nlogs: \\\"\\n }\\n }\\n}\"}",
+      "nodeRaw": "The devnet rejected the transaction (400): {\"status_code\":400,\"error\":\"400 BAD_REQUEST\",\"message\":\"{\\\"contents\\\":{\\\"contents\\\":{\\\"contents\\\":{\\\"era\\\":\\\"ShelleyBasedEraConway\\\",\\\"error\\\":[\\\"ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure \\\\\\\"\\\\\\\\nThe PlutusV3 script failed:\\\\\\\\nBase64-encoded script bytes:\\\\\\\\n\\\\\\\\\\\\\\\"WQmTAQEAMyIpgAq6Kroaugqrn6q56qudq5qbrgAkiIiIiWYAMwATAEN1QBMjAIMAkwCTAJMAkwCTAJMAkwCQAZGAQYBJgEmASADNw6QAE3DpABTcOkAJNw6QA03DpAETcOkAVIwCDAJABkRkZGYAIAIAhEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1ZgFgBQBUAlEzAEAEMA8ANAJG64wCQATAMABQCgpet72xgkYBBgEmASADIjIzABABADIlmACADFL1wRMyJZgAmAKAFEzAMACMwBABAAYmYAgAgAKAQMAsAEwDAAUAlIwCDAJMAkwCTAJABm4dIEBIiIiIiIiIimACYC4B8wFgD5EswATAOMBQ3VABRMjIyMjIyMjIymACbrjAhABm64wIQCZuuMCEAibrTAhAGm64wIQBZuuMCEASbrjAhADm64wIQAkiIiIiWYAJgVAExMjJZgAmBCADFZgAmBQbqgAoCkWQKUVmACYEAAMVmACYFBuqACgKRZApRWYAJgPgAxWYAJgUG6oAKApFkClFZgAmA8ADFZgAmBQbqgAoCkWQKUVmACYDoAMVmACYFBuqACgKRZApRWYAJgOAAxWYAJgUG6oAKApFkClFkCYgTECYgTECYgTDAmN1QAJgUgHxZAnDAhABMCAAEwHwATAeABMB0AEwHAATAbABMBoAEwFTdUAFFkBNIiMjMiMwAgAgASJZgAgAwA4mRkswATNyIAwAMVmACZuPAGABibrTAbACgCoDKJmAIAIYD4AaAyN1xgMgAmA4ACgNDMAkAQAMUgAEiIjI…"
+    }
+  ]
+}

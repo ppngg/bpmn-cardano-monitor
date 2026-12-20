@@ -1,0 +1,333 @@
+{
+  "title": "Evidence manifest v1 test vectors",
+  "spec": "test-vectors/README.md",
+  "hash": "SHA-256 over the UTF-8 bytes of `canonical`, lowercase hex. The 32-byte digest is the on-chain commitment (datum latest_evidence_hash and Execute redeemer).",
+  "keyOrder": [
+    "createdAt",
+    "fileHash",
+    "fileName",
+    "fileSize",
+    "mediaType",
+    "processInstanceId",
+    "schemaVersion",
+    "stepNumber",
+    "submittedBy",
+    "taskId"
+  ],
+  "vectors": [
+    {
+      "name": "basic",
+      "description": "ASCII manifest for the Submit document step.",
+      "manifest": {
+        "schemaVersion": 1,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 1,
+        "taskId": "submit_document",
+        "fileName": "proposal.pdf",
+        "mediaType": "application/pdf",
+        "fileSize": 5,
+        "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "createdAt": "2026-12-17T18:14:00.000Z",
+        "submittedBy": "applicant"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}",
+      "canonicalUtf8Length": 352,
+      "manifestHash": "954f212c70abeb404836ec5de17b9a49fb05739025932b6d255567f7ce4cfc26"
+    },
+    {
+      "name": "spaces-and-parentheses",
+      "description": "File name as browsers name a second download.",
+      "manifest": {
+        "schemaVersion": 1,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 1,
+        "taskId": "submit_document",
+        "fileName": "export-pdf-1 (1).pdf",
+        "mediaType": "application/pdf",
+        "fileSize": 5,
+        "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "createdAt": "2026-12-17T18:14:00.000Z",
+        "submittedBy": "applicant"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"export-pdf-1 (1).pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}",
+      "canonicalUtf8Length": 360,
+      "manifestHash": "eedda55bef055d93b6bacce02b9aa58ef0119d12c6c593abea65c1bf4c37ffda"
+    },
+    {
+      "name": "vietnamese-nfc",
+      "description": "Non-ASCII file name in Unicode NFC; written as raw UTF-8, not \\u escapes.",
+      "manifest": {
+        "schemaVersion": 1,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 1,
+        "taskId": "submit_document",
+        "fileName": "Báo cáo đánh giá.pdf",
+        "mediaType": "application/pdf",
+        "fileSize": 5,
+        "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "createdAt": "2026-12-17T18:14:00.000Z",
+        "submittedBy": "applicant"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"Báo cáo đánh giá.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}",
+      "canonicalUtf8Length": 365,
+      "manifestHash": "350d5ec2172319a98c01f6ceafd2682b25ad07b0ae5f84dc055c5389efdc19ae"
+    },
+    {
+      "name": "vietnamese-nfd",
+      "description": "The same name in NFD. No normalization is applied, so the commitment differs from the NFC vector.",
+      "manifest": {
+        "schemaVersion": 1,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 1,
+        "taskId": "submit_document",
+        "fileName": "Báo cáo đánh giá.pdf",
+        "mediaType": "application/pdf",
+        "fileSize": 5,
+        "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "createdAt": "2026-12-17T18:14:00.000Z",
+        "submittedBy": "applicant"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"Báo cáo đánh giá.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}",
+      "canonicalUtf8Length": 369,
+      "manifestHash": "ae5fa21955d2a85169120b690470ee33cbdc021bacac31243217b9044e8849ae"
+    },
+    {
+      "name": "json-escapes",
+      "description": "Quote, backslash and tab in the file name use JSON's short escapes.",
+      "manifest": {
+        "schemaVersion": 1,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 1,
+        "taskId": "submit_document",
+        "fileName": "he said \"ok\"\\v2\t.txt",
+        "mediaType": "text/plain",
+        "fileSize": 5,
+        "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "createdAt": "2026-12-17T18:14:00.000Z",
+        "submittedBy": "applicant"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"he said \\\"ok\\\"\\\\v2\\t.txt\",\"fileSize\":5,\"mediaType\":\"text/plain\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}",
+      "canonicalUtf8Length": 359,
+      "manifestHash": "f52df935512fe456a8ba6ee43c4aa58ef41c1104b39951967fe898734c9d5f6f"
+    },
+    {
+      "name": "control-character",
+      "description": "A control character without a short escape is written as \\u001f (lowercase hex).",
+      "manifest": {
+        "schemaVersion": 1,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 1,
+        "taskId": "submit_document",
+        "fileName": "a\u001fb.txt",
+        "mediaType": "text/plain",
+        "fileSize": 5,
+        "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "createdAt": "2026-12-17T18:14:00.000Z",
+        "submittedBy": "applicant"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"a\\u001fb.txt\",\"fileSize\":5,\"mediaType\":\"text/plain\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}",
+      "canonicalUtf8Length": 347,
+      "manifestHash": "c9f559d0a3488f9ffd7e86d8bbf8b932447f9924da28857de78571d71e332836"
+    },
+    {
+      "name": "emoji",
+      "description": "Characters outside the BMP are written as 4-byte UTF-8.",
+      "manifest": {
+        "schemaVersion": 1,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 1,
+        "taskId": "submit_document",
+        "fileName": "📄 notes.txt",
+        "mediaType": "text/plain",
+        "fileSize": 5,
+        "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "createdAt": "2026-12-17T18:14:00.000Z",
+        "submittedBy": "applicant"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"📄 notes.txt\",\"fileSize\":5,\"mediaType\":\"text/plain\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}",
+      "canonicalUtf8Length": 349,
+      "manifestHash": "d2a03cbdd3c66c17cfd7d3b4a931d13e428525685f08362c538d8452661179d8"
+    },
+    {
+      "name": "empty-file",
+      "description": "Zero-byte evidence file; fileHash is SHA-256 of the empty string.",
+      "manifest": {
+        "schemaVersion": 1,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 3,
+        "taskId": "request_revision",
+        "fileName": "empty.txt",
+        "mediaType": "text/plain",
+        "fileSize": 0,
+        "fileHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "createdAt": "2026-12-17T18:14:00.000Z",
+        "submittedBy": "reviewer"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"fileName\":\"empty.txt\",\"fileSize\":0,\"mediaType\":\"text/plain\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":3,\"submittedBy\":\"reviewer\",\"taskId\":\"request_revision\"}",
+      "canonicalUtf8Length": 344,
+      "manifestHash": "f65c32df1d889a7d810e573218bd0b7ce8f545d1b991a599c49fb28ecb5dd19b"
+    },
+    {
+      "name": "approve-large",
+      "description": "Approve step by the manager with a 25 MiB file (the server's default upload limit).",
+      "manifest": {
+        "schemaVersion": 1,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 6,
+        "taskId": "approve_document",
+        "fileName": "decision.pdf",
+        "mediaType": "application/pdf",
+        "fileSize": 26214400,
+        "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "createdAt": "2026-12-17T18:14:00.000Z",
+        "submittedBy": "manager"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"decision.pdf\",\"fileSize\":26214400,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":6,\"submittedBy\":\"manager\",\"taskId\":\"approve_document\"}",
+      "canonicalUtf8Length": 358,
+      "manifestHash": "da0e543004d84c2581b108b4e8063b7fa4d8103b20531bc6e36587ebc2cfb97f"
+    },
+    {
+      "name": "unknown-media-type",
+      "description": "Browsers report no type for some files; the app records application/octet-stream.",
+      "manifest": {
+        "schemaVersion": 1,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 1,
+        "taskId": "submit_document",
+        "fileName": "scan.heic",
+        "mediaType": "application/octet-stream",
+        "fileSize": 5,
+        "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "createdAt": "2026-12-17T18:14:00.000Z",
+        "submittedBy": "applicant"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"scan.heic\",\"fileSize\":5,\"mediaType\":\"application/octet-stream\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}",
+      "canonicalUtf8Length": 358,
+      "manifestHash": "7ef205efd09283d4fb02a6260ae8a0ce4a595c6d828326455fcb49335b745fe1"
+    }
+  ],
+  "equivalents": [
+    {
+      "name": "reordered-keys",
+      "description": "Same fields in another key order.",
+      "input": {
+        "submittedBy": "applicant",
+        "createdAt": "2026-12-17T18:14:00.000Z",
+        "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "fileSize": 5,
+        "mediaType": "application/pdf",
+        "fileName": "proposal.pdf",
+        "taskId": "submit_document",
+        "stepNumber": 1,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "schemaVersion": 1
+      },
+      "canonicalizesTo": "basic"
+    },
+    {
+      "name": "extra-field",
+      "description": "Fields outside the schema are dropped by canonicalization and are not committed.",
+      "input": {
+        "schemaVersion": 1,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 1,
+        "taskId": "submit_document",
+        "fileName": "proposal.pdf",
+        "mediaType": "application/pdf",
+        "fileSize": 5,
+        "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "createdAt": "2026-12-17T18:14:00.000Z",
+        "submittedBy": "applicant",
+        "note": "not committed"
+      },
+      "canonicalizesTo": "basic"
+    }
+  ],
+  "rejected": [
+    {
+      "name": "pretty-printed",
+      "reason": "not canonical",
+      "text": "{\n  \"createdAt\": \"2026-12-17T18:14:00.000Z\",\n  \"fileHash\": \"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\n  \"fileName\": \"proposal.pdf\",\n  \"fileSize\": 5,\n  \"mediaType\": \"application/pdf\",\n  \"processInstanceId\": \"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\n  \"schemaVersion\": 1,\n  \"stepNumber\": 1,\n  \"submittedBy\": \"applicant\",\n  \"taskId\": \"submit_document\"\n}"
+    },
+    {
+      "name": "reordered-keys",
+      "reason": "not canonical",
+      "text": "{\"submittedBy\":\"applicant\",\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"fileName\":\"proposal.pdf\",\"taskId\":\"submit_document\",\"stepNumber\":1,\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1}"
+    },
+    {
+      "name": "extra-field",
+      "reason": "not canonical",
+      "text": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\",\"note\":\"x\"}"
+    },
+    {
+      "name": "trailing-newline",
+      "reason": "not canonical",
+      "text": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}\n"
+    },
+    {
+      "name": "unicode-escaped-name",
+      "reason": "not canonical",
+      "text": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"B\\u00e1o c\\u00e1o \\u0111\\u00e1nh gi\\u00e1.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "schema-version-2",
+      "reason": "not a v1 manifest",
+      "text": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "file-hash-uppercase",
+      "reason": "fileHash is not lowercase SHA-256 hex",
+      "text": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2CF24DBA5FB0A30E26E83B2AC5B9E29E1B161E5C1FA7425E73043362938B9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "file-hash-short",
+      "reason": "fileHash is not lowercase SHA-256 hex",
+      "text": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"abc\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "step-zero",
+      "reason": "stepNumber must be a positive integer",
+      "text": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":0,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "step-as-string",
+      "reason": "stepNumber must be a positive integer",
+      "text": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":\"1\",\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "file-size-negative",
+      "reason": "fileSize must be a non-negative integer",
+      "text": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":-1,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "unknown-task",
+      "reason": "taskId is not a task of the model",
+      "text": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"delete_document\"}"
+    },
+    {
+      "name": "unknown-role",
+      "reason": "submittedBy is not a role of the model",
+      "text": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"auditor\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "not-json",
+      "reason": "not valid JSON",
+      "text": "{\"createdAt\":\"2026-12-17T18:14:00.000Z\",\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":1,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\""
+    }
+  ],
+  "onChain": {
+    "description": "How the basic vector is committed on-chain after Submit document (step 1). The datum is Constr 0 [instanceId, modelHash, Submitted = Constr 1 [], step 1, 4 role key hashes, latest_evidence_hash]; the 32-byte commitment is the last field (CBOR 5820 + hash). The Execute redeemer is Constr 0 [SubmitDocument = Constr 0 [], evidence hash].",
+    "vector": "basic",
+    "datumCbor": "d8799f5820111111111111111111111111111111111111111111111111111111111111111158202222222222222222222222222222222222222222222222222222222222222222d87a8001581c01010101010101010101010101010101010101010101010101010101581c02020202020202020202020202020202020202020202020202020202581c03030303030303030303030303030303030303030303030303030303581c040404040404040404040404040404040404040404040404040404045820954f212c70abeb404836ec5de17b9a49fb05739025932b6d255567f7ce4cfc26ff",
+    "redeemer": {
+      "alternative": 0,
+      "fields": [
+        {
+          "alternative": 0,
+          "fields": []
+        },
+        "954f212c70abeb404836ec5de17b9a49fb05739025932b6d255567f7ce4cfc26"
+      ]
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "bpmn-cardano-monitor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "evidence:server": "node evidence-server/server.mjs",
+    "evidence:check": "node scripts/integrity-check.mjs",
+    "evidence:tamper": "node scripts/tamper-experiment.mjs",
+    "model:check": "node evidence-server/bpmn-model.mjs",
+    "model:compile": "node evidence-server/bpmn-model.mjs compile",
+    "test:vectors": "vitest run evidence-server/manifest.test.mjs src/evidence/vectors.test.ts",
+    "build": "tsc -b && vite build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run test && npm run build",
+    "onchain:check": "cd onchain && aiken check",
+    "onchain:build": "cd onchain && aiken build",
+    "verify:preview": "node scripts/verify-preview-run.mjs",
+    "verify:devkit": "node scripts/verify-preview-run.mjs --devkit",
+    "verify:sod": "node scripts/verify-preview-run.mjs --sod",
+    "devkit:test": "vitest run src/chain/cardano.devkit.test.ts",
+    "devkit:attacks": "vitest run src/chain/cardano.attacks.devkit.test.ts"
+  },
+  "dependencies": {
+    "@meshsdk/common": "^2.0.1",
+    "@meshsdk/core-cst": "^2.0.1",
+    "@meshsdk/transaction": "^2.0.1",
+    "@meshsdk/wallet": "^2.0.1",
+    "buffer": "^6.0.3",
+    "events": "^3.3.0",
+    "pg": "^8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "stream-browserify": "^3.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "5.1.2"
+  }
+}

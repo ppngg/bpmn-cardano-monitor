@@ -1,0 +1,14 @@
+name = "thesis/bpmn_process"
+version = "0.1.0"
+license = "Apache-2.0"
+description = "BPMN process-state validator with evidence commitments"
+
+[repository]
+user = "thesis"
+project = "bpmn-process-monitor"
+platform = "github"
+
+[[dependencies]]
+name = "aiken-lang/stdlib"
+version = "v3.1.0"
+source = "github"

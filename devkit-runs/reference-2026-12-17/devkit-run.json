@@ -1,0 +1,190 @@
+{
+  "network": "yaci-devkit",
+  "storeUrl": "http://localhost:8080/api/v1",
+  "policyId": "74df53457569ee426ce735798ca20f6777a8339febe6b6a8f643cac7",
+  "finishedAt": "2026-12-17T18:58:50.644Z",
+  "steps": [
+    {
+      "step": 0,
+      "label": "Create process",
+      "role": "applicant",
+      "signerKeyHash": "311074450499d8e1dc0b915568e873a4bc32be0223d151a130c57cce",
+      "requiredSigners": [],
+      "txHash": "07a9dd811fa131bc687c8b06043ee32a1dc1088cf0dd0692a9694ef79c1f8357",
+      "feeLovelace": "305088",
+      "sizeBytes": 3076,
+      "scripts": [
+        {
+          "purpose": "mint",
+          "index": 0,
+          "mem": "119583",
+          "steps": "38814559"
+        }
+      ],
+      "evidenceManifestHash": null,
+      "buildMs": 147,
+      "submitToConfirmMs": 1072
+    },
+    {
+      "step": 1,
+      "label": "Submit document",
+      "role": "applicant",
+      "signerKeyHash": "311074450499d8e1dc0b915568e873a4bc32be0223d151a130c57cce",
+      "requiredSigners": [
+        "311074450499d8e1dc0b915568e873a4bc32be0223d151a130c57cce"
+      ],
+      "txHash": "f409a0a69a2b3a05058a63cb5f89a1b7f7a8528a6169a7152b5319d366c88c56",
+      "feeLovelace": "317365",
+      "sizeBytes": 3176,
+      "scripts": [
+        {
+          "purpose": "spend",
+          "index": 0,
+          "mem": "209873",
+          "steps": "75803581"
+        }
+      ],
+      "evidenceManifestHash": "a7fcdcc57945f1d758f7b8796519920bbf98dd6afa2066ab206696dc207bf1b0",
+      "buildMs": 99,
+      "submitToConfirmMs": 1053
+    },
+    {
+      "step": 2,
+      "label": "Start review",
+      "role": "reviewer",
+      "signerKeyHash": "623e329f2cf8045d7509abfcff0757590a5b47a9ab6436c53fb6a0e5",
+      "requiredSigners": [
+        "623e329f2cf8045d7509abfcff0757590a5b47a9ab6436c53fb6a0e5"
+      ],
+      "txHash": "831dfc99a194b994ba1a7e50e318fd239b98cc4a15151d6ec7302d1aba9a4d5c",
+      "feeLovelace": "315369",
+      "sizeBytes": 3110,
+      "scripts": [
+        {
+          "purpose": "spend",
+          "index": 1,
+          "mem": "220071",
+          "steps": "80241904"
+        }
+      ],
+      "evidenceManifestHash": null,
+      "buildMs": 90,
+      "submitToConfirmMs": 1050
+    },
+    {
+      "step": 3,
+      "label": "Request revision",
+      "role": "reviewer",
+      "signerKeyHash": "623e329f2cf8045d7509abfcff0757590a5b47a9ab6436c53fb6a0e5",
+      "requiredSigners": [
+        "623e329f2cf8045d7509abfcff0757590a5b47a9ab6436c53fb6a0e5"
+      ],
+      "txHash": "215972a0b4db5a888582e7bfb83c98df955c781b7d9a767e169ff81dafab5471",
+      "feeLovelace": "318031",
+      "sizeBytes": 3176,
+      "scripts": [
+        {
+          "purpose": "spend",
+          "index": 0,
+          "mem": "218291",
+          "steps": "78303019"
+        }
+      ],
+      "evidenceManifestHash": "8b63c5642abfd86b86a9858195fa1a7eb24ccc15a1881c46c1c7e1bf8c654f8d",
+      "buildMs": 73,
+      "submitToConfirmMs": 1057
+    },
+    {
+      "step": 4,
+      "label": "Resubmit document",
+      "role": "applicant",
+      "signerKeyHash": "311074450499d8e1dc0b915568e873a4bc32be0223d151a130c57cce",
+      "requiredSigners": [
+        "311074450499d8e1dc0b915568e873a4bc32be0223d151a130c57cce"
+      ],
+      "txHash": "903e2470068b53a38bf81bc654d97f6844871ab89b5d544a5c1b364123269b73",
+      "feeLovelace": "318153",
+      "sizeBytes": 3176,
+      "scripts": [
+        {
+          "purpose": "spend",
+          "index": 0,
+          "mem": "219795",
+          "steps": "78799783"
+        }
+      ],
+      "evidenceManifestHash": "f465d1f20b6b5fca4006d879c2b29d54482a7f4822f229209f720c4c8b004974",
+      "buildMs": 69,
+      "submitToConfirmMs": 1059
+    },
+    {
+      "step": 5,
+      "label": "Start review",
+      "role": "reviewer",
+      "signerKeyHash": "623e329f2cf8045d7509abfcff0757590a5b47a9ab6436c53fb6a0e5",
+      "requiredSigners": [
+        "623e329f2cf8045d7509abfcff0757590a5b47a9ab6436c53fb6a0e5"
+      ],
+      "txHash": "730fffb915522d6ca9127ea7d9915bf07dfef408353dd473f84f6000808ad9fc",
+      "feeLovelace": "315369",
+      "sizeBytes": 3110,
+      "scripts": [
+        {
+          "purpose": "spend",
+          "index": 1,
+          "mem": "220071",
+          "steps": "80241904"
+        }
+      ],
+      "evidenceManifestHash": null,
+      "buildMs": 68,
+      "submitToConfirmMs": 1062
+    },
+    {
+      "step": 6,
+      "label": "Approve document",
+      "role": "manager",
+      "signerKeyHash": "39e64ca86655c0a5af57b118228e3adeb884e90d974380bbe30764c7",
+      "requiredSigners": [
+        "39e64ca86655c0a5af57b118228e3adeb884e90d974380bbe30764c7"
+      ],
+      "txHash": "c7789d72bf5ff03146df86341e302eb43e523b09cb6036eea19aa0885f29afd9",
+      "feeLovelace": "318837",
+      "sizeBytes": 3176,
+      "scripts": [
+        {
+          "purpose": "spend",
+          "index": 0,
+          "mem": "228127",
+          "steps": "81609925"
+        }
+      ],
+      "evidenceManifestHash": "24f52a8c4dfa850cfda508a20fa5397c22f9f049d6ae2b86093c7fafda8104ab",
+      "buildMs": 76,
+      "submitToConfirmMs": 1071
+    },
+    {
+      "step": 7,
+      "label": "Archive document",
+      "role": "archivist",
+      "signerKeyHash": "d154a04e2200f384abc81e191b73d32b27033e21dcf9d60bbc4118dc",
+      "requiredSigners": [
+        "d154a04e2200f384abc81e191b73d32b27033e21dcf9d60bbc4118dc"
+      ],
+      "txHash": "debf05bf8f27fa8e84c435ed57277d472e78f8813a8c39f8f5068bd78f079006",
+      "feeLovelace": "316555",
+      "sizeBytes": 3110,
+      "scripts": [
+        {
+          "purpose": "spend",
+          "index": 1,
+          "mem": "234649",
+          "steps": "85024383"
+        }
+      ],
+      "evidenceManifestHash": null,
+      "buildMs": 76,
+      "submitToConfirmMs": 1063
+    }
+  ]
+}

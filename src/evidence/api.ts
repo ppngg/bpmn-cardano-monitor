@@ -1,0 +1,97 @@
+import { DEFAULT_EVIDENCE_URL } from "./store";
+import type { EvidenceCheck } from "./verify";
+
+/** One transition as the process database holds it (GET /processes/<policyId>). */
+export interface DbTransition {
+  txHash: string;
+  step: number;
+  taskId: string;
+  blockHeight: number;
+  blockTime: string;
+  evidenceHash: string | null;
+  evidence: { stored: boolean; status: "stored" | "confirmed" | "orphaned" | null; fileName: string | null; byteLength: number | null } | null;
+  lastCheck: { result: EvidenceCheck["status"]; checkedAt: string } | null;
+  /** Blocks from this transaction's block to the tip seen at the last sync, its own block included. */
+  depth?: number | null;
+  confirmation?: "included" | "confirmed" | "immutable" | "unknown";
+}
+
+export interface DbProcess {
+  policyId: string;
+  currentState: string;
+  currentStep: number;
+  syncedAt: string | null;
+  warnings: string[];
+  modelHash: string;
+  model: { modelId: string; file: string | null; placeholder: boolean; problems: string[] } | null;
+  transitions: DbTransition[];
+  tipHeight?: number | null;
+  securityParam?: number | null;
+  orphaned?: Array<{ txHash: string; step: number; reason: "replaced" | "no_longer_on_chain"; replacedBy: string | null; orphanedAt: string }>;
+}
+
+export interface SyncResult {
+  transitions: number;
+  manifestsConfirmed: number;
+  warnings: string[];
+}
+
+export interface IntegrityReport {
+  commitments: number;
+  verified: number;
+  failed: number;
+  results: Array<{ step: number; taskId: string; status: string; detail: string }>;
+}
+
+/** Thrown when the evidence server runs without DATABASE_URL (HTTP 501). */
+export class DatabaseDisabledError extends Error {}
+
+/** Client for the database routes of evidence-server/server.mjs. */
+export class ProcessDatabaseApi {
+  constructor(private readonly baseUrl = DEFAULT_EVIDENCE_URL) {}
+
+  private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    let response: Response;
+    try {
+      response = await fetch(`${this.baseUrl.replace(/\/$/, "")}/${path}`, { cache: "no-store", ...init });
+    } catch {
+      throw new Error(`The evidence server at ${this.baseUrl} is not reachable.`);
+    }
+    const body = await response.json().catch(() => null) as (T & { error?: string }) | null;
+    if (response.status === 501) throw new DatabaseDisabledError(body?.error ?? "The process database is not enabled.");
+    if (!response.ok) throw new Error(body?.error ?? `Evidence server request failed (${response.status}).`);
+    return body as T;
+  }
+
+  /** Server re-reads the process from the chain (Koios on preview, Yaci Store on devkit) and writes it to PostgreSQL. */
+  sync(policyId: string, network = "preview") {
+    return this.request<SyncResult>(`processes/${policyId}/sync?network=${network}`, { method: "POST" });
+  }
+
+  getProcess(policyId: string, network = "preview") {
+    return this.request<DbProcess>(`processes/${policyId}?network=${network}`);
+  }
+
+  /** Server-side integrity check: fresh chain read, database comparison, re-hash of every file; results are logged. */
+  check(policyId: string, network = "preview") {
+    return this.request<IntegrityReport>(`processes/${policyId}/check?network=${network}`, { method: "POST" });
+  }
+
+  /** Logs a browser-side integrity check. Checks without an on-chain hash are not logged. */
+  async recordVerification(txHash: string, check: EvidenceCheck, network = "preview") {
+    if (!/^[0-9a-f]{64}$/.test(check.onChainHash)) return null;
+    return this.request<{ runId: number }>(`verifications?network=${network}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        txHash,
+        onChainHash: check.onChainHash,
+        recomputedManifestHash: check.manifestHash ?? null,
+        recomputedFileHash: check.fileHash ?? null,
+        result: check.status,
+        source: check.onChainSource,
+        checkedBy: "browser",
+      }),
+    });
+  }
+}

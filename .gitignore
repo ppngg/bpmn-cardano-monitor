@@ -1,0 +1,21 @@
+# Dependencies and build output
+node_modules/
+dist/
+*.tsbuildinfo
+onchain/build/
+
+# Local environment and secrets
+.env
+.env.*
+*.log
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Thesis document (kept outside version control)
+Thesis.docx
+~$*

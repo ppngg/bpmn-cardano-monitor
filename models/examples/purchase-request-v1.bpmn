@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Second model in the supported subset, used to show that the BPMN reader and compiler are not
+     tied to the document-approval process. It has three roles, two end states and a rejection
+     branch. No validator is deployed for it. -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:pl="https://process-ledger.example/bpmn/1"
+                  id="Definitions_purchase_request" targetNamespace="https://process-ledger.example/models">
+  <bpmn:process id="Process_purchase_request_v1" name="Purchase request" isExecutable="false" pl:modelId="purchase-request-v1">
+    <bpmn:laneSet id="LaneSet_roles">
+      <bpmn:lane id="Lane_requester" name="Requester" pl:role="requester">
+        <bpmn:flowNodeRef>Start_draft</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_submit_request</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_confirm_delivery</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_closed</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_approver" name="Approver" pl:role="approver">
+        <bpmn:flowNodeRef>Gateway_decision</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_approve_request</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_reject_request</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_rejected</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_buyer" name="Buyer" pl:role="buyer">
+        <bpmn:flowNodeRef>Task_place_order</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start_draft" name="Request drafted" pl:state="draft" />
+    <bpmn:userTask id="Task_submit_request" name="Submit request" pl:taskId="submit_request" pl:evidenceRequired="true" pl:fromState="draft" pl:toState="submitted" />
+    <bpmn:exclusiveGateway id="Gateway_decision" name="Approve?" />
+    <bpmn:userTask id="Task_approve_request" name="Approve request" pl:taskId="approve_request" pl:evidenceRequired="true" pl:fromState="submitted" pl:toState="approved" />
+    <bpmn:userTask id="Task_reject_request" name="Reject request" pl:taskId="reject_request" pl:evidenceRequired="true" pl:fromState="submitted" pl:toState="rejected" />
+    <bpmn:userTask id="Task_place_order" name="Place order" pl:taskId="place_order" pl:evidenceRequired="true" pl:fromState="approved" pl:toState="ordered" />
+    <bpmn:userTask id="Task_confirm_delivery" name="Confirm delivery" pl:taskId="confirm_delivery" pl:evidenceRequired="false" pl:fromState="ordered" pl:toState="closed" />
+    <bpmn:endEvent id="End_rejected" name="Rejected" pl:state="rejected" />
+    <bpmn:endEvent id="End_closed" name="Closed" pl:state="closed" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_draft" targetRef="Task_submit_request" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_submit_request" targetRef="Gateway_decision" />
+    <bpmn:sequenceFlow id="Flow_3" name="Yes" sourceRef="Gateway_decision" targetRef="Task_approve_request" />
+    <bpmn:sequenceFlow id="Flow_4" name="No" sourceRef="Gateway_decision" targetRef="Task_reject_request" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_reject_request" targetRef="End_rejected" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_approve_request" targetRef="Task_place_order" />
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="Task_place_order" targetRef="Task_confirm_delivery" />
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Task_confirm_delivery" targetRef="End_closed" />
+  </bpmn:process>
+</bpmn:definitions>

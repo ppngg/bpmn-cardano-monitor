@@ -1,0 +1,392 @@
+{
+  "network": "yaci-devkit",
+  "startedAt": "2026-12-20T21:31:52.696Z",
+  "instances": [
+    {
+      "run": "purchase request, delivered",
+      "modelFile": "models/examples/purchase-request-v1.bpmn",
+      "modelId": "purchase-request-v1",
+      "modelHash": "8016fe33b241b419242d410222e9974736d3d8f05571c10cc2a11993dd55d7e4",
+      "policyId": "2a73a6ea0038a2a2c92e2210354b0b8519b4537464a514863b0e7e53",
+      "scriptBytes": 2229,
+      "roles": {
+        "requester": "d9538bf1bdb7d6ad7023eb8a25ce766d608949fd58a43087e7a40cdf",
+        "approver": "ef817293e4c612d92494898926aed25e35b1869f651471a44f891458",
+        "buyer": "f833a1e24ed1620b526c89fd0a732eeb1e73cfea3003362d157c644e"
+      },
+      "totalFeesLovelace": "1521832",
+      "steps": [
+        {
+          "step": 0,
+          "task": "start",
+          "state": "draft",
+          "signer": "d9538bf1bdb7d6ad7023eb8a25ce766d608949fd58a43087e7a40cdf",
+          "txHash": "86d192c6112cc0d8f129e6c1b54e2230ffca60d037377817322f39d4c1cb7f5d",
+          "feeLovelace": "296120",
+          "sizeBytes": 2929,
+          "budgets": [
+            {
+              "mem": 147728,
+              "steps": 46303403
+            }
+          ],
+          "requiredSigners": [],
+          "submitToConfirmMs": 1020
+        },
+        {
+          "step": 1,
+          "task": "submit_request",
+          "state": "submitted",
+          "signer": "d9538bf1bdb7d6ad7023eb8a25ce766d608949fd58a43087e7a40cdf",
+          "evidenceHash": "34b2c0bf2110df4248e8fa93ef868e3d03b3b8f7edc32b382b74e97afdc2284d",
+          "txHash": "40ea803cd47c76c6c20447ff325466b2a46e70948db9be33da07163787a49911",
+          "feeLovelace": "306121",
+          "sizeBytes": 3045,
+          "budgets": [
+            {
+              "mem": 200912,
+              "steps": 71665665
+            }
+          ],
+          "requiredSigners": [
+            "d9538bf1bdb7d6ad7023eb8a25ce766d608949fd58a43087e7a40cdf"
+          ],
+          "submitToConfirmMs": 1020
+        },
+        {
+          "step": 2,
+          "task": "approve_request",
+          "state": "approved",
+          "signer": "ef817293e4c612d92494898926aed25e35b1869f651471a44f891458",
+          "evidenceHash": "905c96795356791833cf0c89a1850fd14d34b3c5a8dfc60520865e633585b2b2",
+          "txHash": "d97fddbdfa35baf3e6bc6182ec258e4391e8c798508e993f52a98c6dd780a8b1",
+          "feeLovelace": "306771",
+          "sizeBytes": 3045,
+          "budgets": [
+            {
+              "mem": 209107,
+              "steps": 74123263
+            }
+          ],
+          "requiredSigners": [
+            "ef817293e4c612d92494898926aed25e35b1869f651471a44f891458"
+          ],
+          "submitToConfirmMs": 1021
+        },
+        {
+          "step": 3,
+          "task": "place_order",
+          "state": "ordered",
+          "signer": "f833a1e24ed1620b526c89fd0a732eeb1e73cfea3003362d157c644e",
+          "evidenceHash": "047722535d342af28c17dc9dd3c356dc7cc61b050afe04a52f4de7563391e390",
+          "txHash": "36c5d87a4bf040d85c979c0b7242512b20da7d53d4fab79d9736ab07d8d07bc4",
+          "feeLovelace": "308039",
+          "sizeBytes": 3040,
+          "budgets": [
+            {
+              "mem": 226623,
+              "steps": 80739651
+            }
+          ],
+          "requiredSigners": [
+            "f833a1e24ed1620b526c89fd0a732eeb1e73cfea3003362d157c644e"
+          ],
+          "submitToConfirmMs": 1017
+        },
+        {
+          "step": 4,
+          "task": "confirm_delivery",
+          "state": "closed",
+          "signer": "d9538bf1bdb7d6ad7023eb8a25ce766d608949fd58a43087e7a40cdf",
+          "evidenceHash": null,
+          "txHash": "6e6c0bf2ba0da82cb25f5f7e05e62449b34caa0e453248e0c6e7a6c06cfd7daa",
+          "feeLovelace": "304781",
+          "sizeBytes": 2978,
+          "budgets": [
+            {
+              "mem": 221210,
+              "steps": 77722020
+            }
+          ],
+          "requiredSigners": [
+            "d9538bf1bdb7d6ad7023eb8a25ce766d608949fd58a43087e7a40cdf"
+          ],
+          "submitToConfirmMs": 1022
+        }
+      ]
+    },
+    {
+      "run": "purchase request, rejected",
+      "modelFile": "models/examples/purchase-request-v1.bpmn",
+      "modelId": "purchase-request-v1",
+      "modelHash": "8016fe33b241b419242d410222e9974736d3d8f05571c10cc2a11993dd55d7e4",
+      "policyId": "06ad82f179c78739aa65bd2c6763d2eeb15f499c840e612f0a23f746",
+      "scriptBytes": 2229,
+      "roles": {
+        "requester": "d9538bf1bdb7d6ad7023eb8a25ce766d608949fd58a43087e7a40cdf",
+        "approver": "ef817293e4c612d92494898926aed25e35b1869f651471a44f891458",
+        "buyer": "f833a1e24ed1620b526c89fd0a732eeb1e73cfea3003362d157c644e"
+      },
+      "totalFeesLovelace": "909375",
+      "steps": [
+        {
+          "step": 0,
+          "task": "start",
+          "state": "draft",
+          "signer": "d9538bf1bdb7d6ad7023eb8a25ce766d608949fd58a43087e7a40cdf",
+          "txHash": "f412ec91dd0a681499c9d399fd7bf95cf48cc1d60b3879c3815d82c2ec83bc81",
+          "feeLovelace": "296120",
+          "sizeBytes": 2929,
+          "budgets": [
+            {
+              "mem": 147728,
+              "steps": 46303403
+            }
+          ],
+          "requiredSigners": [],
+          "submitToConfirmMs": 1017
+        },
+        {
+          "step": 1,
+          "task": "submit_request",
+          "state": "submitted",
+          "signer": "d9538bf1bdb7d6ad7023eb8a25ce766d608949fd58a43087e7a40cdf",
+          "evidenceHash": "500e0cf15dc834e3bd8256d8dd6a1e27ea8a7a091f0e24d83810deb0a88add3d",
+          "txHash": "84a7f1c9043d416d11021dfbaa68da453e65e7496cbae7a297ddfecd53efdc3a",
+          "feeLovelace": "306121",
+          "sizeBytes": 3045,
+          "budgets": [
+            {
+              "mem": 200912,
+              "steps": 71665665
+            }
+          ],
+          "requiredSigners": [
+            "d9538bf1bdb7d6ad7023eb8a25ce766d608949fd58a43087e7a40cdf"
+          ],
+          "submitToConfirmMs": 1019
+        },
+        {
+          "step": 2,
+          "task": "reject_request",
+          "state": "rejected",
+          "signer": "ef817293e4c612d92494898926aed25e35b1869f651471a44f891458",
+          "evidenceHash": "705c7ffa422afc5fdc7a748dd142ade674d797d332ebc0e2f04ed63a5dc8228f",
+          "txHash": "72b7fd14ff200c1f846486284d32b0ed1aaad5f1e95310415fbe8204ccba29d2",
+          "feeLovelace": "307134",
+          "sizeBytes": 3044,
+          "budgets": [
+            {
+              "mem": 214234,
+              "steps": 75656614
+            }
+          ],
+          "requiredSigners": [
+            "ef817293e4c612d92494898926aed25e35b1869f651471a44f891458"
+          ],
+          "submitToConfirmMs": 1021
+        }
+      ]
+    },
+    {
+      "run": "document approval (choreography), revision loop",
+      "modelFile": "models/document-approval-choreography-v1.bpmn",
+      "modelId": "document-approval-choreography-v1",
+      "modelHash": "3b1c69d0fdce6c90585c5b4b0606612c50d56f678285eed538dbcb3f813952df",
+      "policyId": "4e35659e6d446cada416721e233383363201b91fbfbd0c836bea90eb",
+      "scriptBytes": 2315,
+      "roles": {
+        "applicant": "9f28aac70cb676aea54dff95d52b936990f72c2b5ed0946fbeaa97fc",
+        "reviewer": "884f276d4a6e5f872a125e367d4f715e6a35dbac8b6f4a796b78ed41",
+        "manager": "bd48833c0ea7b6063bf20869cde0b2238672739fb0f0d24ed20ba66c",
+        "archivist": "74836f891351d5c029107e3a7ae21233f1415984e977a8523765d7ea"
+      },
+      "totalFeesLovelace": "2483177",
+      "steps": [
+        {
+          "step": 0,
+          "task": "start",
+          "state": "draft",
+          "signer": "9f28aac70cb676aea54dff95d52b936990f72c2b5ed0946fbeaa97fc",
+          "txHash": "684190ec724ac89511ec8614b1b91ac458cec656f7a82c0394a8f96c6e41a039",
+          "feeLovelace": "301828",
+          "sizeBytes": 3045,
+          "budgets": [
+            {
+              "mem": 155362,
+              "steps": 48573648
+            }
+          ],
+          "requiredSigners": [],
+          "submitToConfirmMs": 1015
+        },
+        {
+          "step": 1,
+          "task": "submit_document",
+          "state": "submitted",
+          "signer": "9f28aac70cb676aea54dff95d52b936990f72c2b5ed0946fbeaa97fc",
+          "evidenceHash": "d217b18ca5f33079f6f94648afa7a160e967676652825aa96bcba7e3e429de0c",
+          "txHash": "1e94c71d31970dc606921900ffd08d78de3d0e4b976fc5735031fe136859af4f",
+          "feeLovelace": "311468",
+          "sizeBytes": 3162,
+          "budgets": [
+            {
+              "mem": 203240,
+              "steps": 72553846
+            }
+          ],
+          "requiredSigners": [
+            "9f28aac70cb676aea54dff95d52b936990f72c2b5ed0946fbeaa97fc"
+          ],
+          "submitToConfirmMs": 1024
+        },
+        {
+          "step": 2,
+          "task": "start_review",
+          "state": "under_review",
+          "signer": "884f276d4a6e5f872a125e367d4f715e6a35dbac8b6f4a796b78ed41",
+          "evidenceHash": null,
+          "txHash": "6747ebbfd19ca2e9c1d7574e9bab98c7f1bc545bb514c93de13a98982edb5b79",
+          "feeLovelace": "309196",
+          "sizeBytes": 3096,
+          "budgets": [
+            {
+              "mem": 211225,
+              "steps": 74934471
+            }
+          ],
+          "requiredSigners": [
+            "884f276d4a6e5f872a125e367d4f715e6a35dbac8b6f4a796b78ed41"
+          ],
+          "submitToConfirmMs": 1016
+        },
+        {
+          "step": 3,
+          "task": "request_revision",
+          "state": "revision_requested",
+          "signer": "884f276d4a6e5f872a125e367d4f715e6a35dbac8b6f4a796b78ed41",
+          "evidenceHash": "6ec850ecb559ec7d8a40d6a8a7db4722b74c64090f4ca8b87ee33bc0bfab0a57",
+          "txHash": "0449a4caa2a6f325a661cda7d9fafb5157d661e10b6a55040621735202fec5e6",
+          "feeLovelace": "312964",
+          "sizeBytes": 3172,
+          "budgets": [
+            {
+              "mem": 216562,
+              "steps": 76544871
+            }
+          ],
+          "requiredSigners": [
+            "884f276d4a6e5f872a125e367d4f715e6a35dbac8b6f4a796b78ed41"
+          ],
+          "submitToConfirmMs": 1017
+        },
+        {
+          "step": 4,
+          "task": "resubmit_document",
+          "state": "submitted",
+          "signer": "9f28aac70cb676aea54dff95d52b936990f72c2b5ed0946fbeaa97fc",
+          "evidenceHash": "29857b58aebcae732abbfaa953c27c32582ec57e7801518f8a4838c9df03604a",
+          "txHash": "f1f0453f01e13dbb450e2e7ceacbfeec8687642f3ca34f0f76a3aabff4bcdefc",
+          "feeLovelace": "312774",
+          "sizeBytes": 3164,
+          "budgets": [
+            {
+              "mem": 218621,
+              "steps": 77138935
+            }
+          ],
+          "requiredSigners": [
+            "9f28aac70cb676aea54dff95d52b936990f72c2b5ed0946fbeaa97fc"
+          ],
+          "submitToConfirmMs": 1026
+        },
+        {
+          "step": 5,
+          "task": "start_review",
+          "state": "under_review",
+          "signer": "884f276d4a6e5f872a125e367d4f715e6a35dbac8b6f4a796b78ed41",
+          "evidenceHash": null,
+          "txHash": "0eaa6143f57c42f437a0b76f04cfb0797cb902b64b23ad47ece1c590090b979b",
+          "feeLovelace": "309627",
+          "sizeBytes": 3096,
+          "budgets": [
+            {
+              "mem": 215419,
+              "steps": 77559948
+            }
+          ],
+          "requiredSigners": [
+            "884f276d4a6e5f872a125e367d4f715e6a35dbac8b6f4a796b78ed41"
+          ],
+          "submitToConfirmMs": 1029
+        },
+        {
+          "step": 6,
+          "task": "approve_document",
+          "state": "approved",
+          "signer": "bd48833c0ea7b6063bf20869cde0b2238672739fb0f0d24ed20ba66c",
+          "evidenceHash": "aa0c7c0b24b15a57af4735c2cb7974cc10662372697f5f6fc1f0abcfbd3bbc63",
+          "txHash": "baf16acd3768251ee9c1c4b467e4e0d9f6924f288a3c6ea79f088d64563fad8a",
+          "feeLovelace": "313580",
+          "sizeBytes": 3162,
+          "budgets": [
+            {
+              "mem": 229884,
+              "steps": 80530718
+            }
+          ],
+          "requiredSigners": [
+            "bd48833c0ea7b6063bf20869cde0b2238672739fb0f0d24ed20ba66c"
+          ],
+          "submitToConfirmMs": 1032
+        },
+        {
+          "step": 7,
+          "task": "archive_document",
+          "state": "archived",
+          "signer": "74836f891351d5c029107e3a7ae21233f1415984e977a8523765d7ea",
+          "evidenceHash": null,
+          "txHash": "520a9f88c251f3daed343676d49e780bd26521c0847b3f89fd8984f45439dcef",
+          "feeLovelace": "311740",
+          "sizeBytes": 3096,
+          "budgets": [
+            {
+              "mem": 242063,
+              "steps": 85536744
+            }
+          ],
+          "requiredSigners": [
+            "74836f891351d5c029107e3a7ae21233f1415984e977a8523765d7ea"
+          ],
+          "submitToConfirmMs": 1032
+        }
+      ]
+    }
+  ],
+  "rejected": [
+    {
+      "attempt": "task from another model (approve_document on purchase request)",
+      "policyId": "2a73a6ea0038a2a2c92e2210354b0b8519b4537464a514863b0e7e53",
+      "stateBefore": "closed",
+      "outcome": "rejected by the node: ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure"
+    },
+    {
+      "attempt": "task not enabled in the current state (start_review on archived instance)",
+      "policyId": "4e35659e6d446cada416721e233383363201b91fbfbd0c836bea90eb",
+      "stateBefore": "archived",
+      "outcome": "rejected by the node: ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure"
+    },
+    {
+      "attempt": "signer without the task's role (requester approves own request)",
+      "policyId": "8cab3cf599efb4be6aebcf47902ae679c61506188ab2b4f47a5380c6",
+      "stateBefore": "submitted",
+      "outcome": "rejected by the node: ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure"
+    },
+    {
+      "attempt": "required evidence missing (approver approves without evidence)",
+      "policyId": "8cab3cf599efb4be6aebcf47902ae679c61506188ab2b4f47a5380c6",
+      "stateBefore": "submitted",
+      "outcome": "rejected by the node: ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure"
+    }
+  ]
+}

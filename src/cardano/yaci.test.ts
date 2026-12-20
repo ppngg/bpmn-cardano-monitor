@@ -1,3 +1,4 @@
+import { DEFAULT_V1_COST_MODEL_LIST, DEFAULT_V2_COST_MODEL_LIST } from "@meshsdk/common";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { YaciDevkitClient, yaciCostModels, yaciOutputToKoios, yaciOutputToMesh, yaciParamsToProtocol } from "./yaci";
 
@@ -36,6 +37,8 @@ describe("Yaci Store mapping", () => {
     expect(protocol.coinsPerUtxoSize).toBe(4310);
     expect(yaciCostModels(params)).toEqual([[1], [2], [3]]);
     expect(() => yaciCostModels({ ...params, cost_models_raw: {} })).toThrow(/cost models/);
+    // DevKit with cardano-node 11 lists PlutusV3 only; V1/V2 fall back to Mesh's defaults.
+    expect(yaciCostModels({ ...params, cost_models_raw: { PlutusV3: [3] } })).toEqual([DEFAULT_V1_COST_MODEL_LIST, DEFAULT_V2_COST_MODEL_LIST, [3]]);
   });
 
   it("accepts both evaluator result shapes and sends the hex string", async () => {

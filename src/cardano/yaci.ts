@@ -1,5 +1,7 @@
 import {
   castProtocol,
+  DEFAULT_V1_COST_MODEL_LIST,
+  DEFAULT_V2_COST_MODEL_LIST,
   type AccountInfo,
   type Action,
   type Asset,
@@ -107,14 +109,18 @@ export function yaciParamsToProtocol(params: YaciParams): Protocol {
   });
 }
 
-/** The devnet's cost models in Mesh's `[PlutusV1, PlutusV2, PlutusV3]` order. */
+/**
+ * The devnet's cost models in Mesh's `[PlutusV1, PlutusV2, PlutusV3]` order. Newer DevKit
+ * genesis files (cardano-node 11, protocol 11) list only the languages they configure, often
+ * PlutusV3 alone; a missing version falls back to Mesh's default list. The validators here are
+ * PlutusV3, and only the languages a transaction uses enter its script integrity hash.
+ */
 export function yaciCostModels(params: YaciParams): number[][] {
   const models = params.cost_models_raw ?? {};
-  const versions = ["PlutusV1", "PlutusV2", "PlutusV3"].map((version) => models[version]);
-  if (!versions.every((model) => Array.isArray(model) && model.length > 0)) {
-    throw new Error("Yaci Store returned no usable PlutusV1/V2/V3 cost models.");
-  }
-  return versions as number[][];
+  const v3 = models.PlutusV3;
+  if (!Array.isArray(v3) || v3.length === 0) throw new Error("Yaci Store returned no cost models for PlutusV3.");
+  const or = (model: unknown, fallback: number[]) => (Array.isArray(model) && model.length > 0 ? model as number[] : fallback);
+  return [or(models.PlutusV1, DEFAULT_V1_COST_MODEL_LIST), or(models.PlutusV2, DEFAULT_V2_COST_MODEL_LIST), v3 as number[]];
 }
 
 export function yaciOutputToMesh(output: YaciOutput, txHash = output.tx_hash ?? ""): UTxO {

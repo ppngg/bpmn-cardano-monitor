@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:pl="https://process-ledger.example/bpmn/1"
+                  id="Definitions_document_approval_choreography_v1"
+                  targetNamespace="https://process-ledger.example/models/document-approval/1"
+                  exporter="hand-written for the BPMN Cardano monitor"
+                  exporterVersion="1">
+  <bpmn:message id="Message_document" name="Document and evidence manifest" />
+  <bpmn:message id="Message_review_notice" name="Review notice" />
+  <bpmn:message id="Message_revision_request" name="Revision request" />
+  <bpmn:message id="Message_revised_document" name="Revised document and evidence manifest" />
+  <bpmn:message id="Message_approval" name="Approval decision" />
+  <bpmn:message id="Message_archive_receipt" name="Archive receipt" />
+  <bpmn:choreography id="Choreography_document_approval_v1" name="Document approval" pl:modelId="document-approval-choreography-v1">
+    <bpmn:participant id="Participant_applicant" name="Applicant" pl:role="applicant" />
+    <bpmn:participant id="Participant_reviewer" name="Reviewer" pl:role="reviewer" />
+    <bpmn:participant id="Participant_manager" name="Manager" pl:role="manager" />
+    <bpmn:participant id="Participant_archivist" name="Archivist" pl:role="archivist" />
+    <bpmn:messageFlow id="MessageFlow_submit" sourceRef="Participant_applicant" targetRef="Participant_reviewer" messageRef="Message_document" />
+    <bpmn:messageFlow id="MessageFlow_start_review" sourceRef="Participant_reviewer" targetRef="Participant_manager" messageRef="Message_review_notice" />
+    <bpmn:messageFlow id="MessageFlow_request_revision" sourceRef="Participant_reviewer" targetRef="Participant_applicant" messageRef="Message_revision_request" />
+    <bpmn:messageFlow id="MessageFlow_resubmit" sourceRef="Participant_applicant" targetRef="Participant_reviewer" messageRef="Message_revised_document" />
+    <bpmn:messageFlow id="MessageFlow_approve" sourceRef="Participant_manager" targetRef="Participant_archivist" messageRef="Message_approval" />
+    <bpmn:messageFlow id="MessageFlow_archive" sourceRef="Participant_archivist" targetRef="Participant_applicant" messageRef="Message_archive_receipt" />
+    <bpmn:startEvent id="Start_draft" name="Process created (Draft)" pl:state="draft">
+      <bpmn:outgoing>Flow_start_submit</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:choreographyTask id="Task_submit_document" name="Submit document" initiatingParticipantRef="Participant_applicant" pl:taskId="submit_document" pl:evidenceRequired="true" pl:fromState="draft" pl:toState="submitted">
+      <bpmn:incoming>Flow_start_submit</bpmn:incoming>
+      <bpmn:outgoing>Flow_submit_review</bpmn:outgoing>
+      <bpmn:participantRef>Participant_applicant</bpmn:participantRef>
+      <bpmn:participantRef>Participant_reviewer</bpmn:participantRef>
+      <bpmn:messageFlowRef>MessageFlow_submit</bpmn:messageFlowRef>
+    </bpmn:choreographyTask>
+    <bpmn:choreographyTask id="Task_start_review" name="Start review" initiatingParticipantRef="Participant_reviewer" pl:taskId="start_review" pl:evidenceRequired="false" pl:fromState="submitted" pl:toState="under_review">
+      <bpmn:incoming>Flow_submit_review</bpmn:incoming>
+      <bpmn:incoming>Flow_resubmit_review</bpmn:incoming>
+      <bpmn:outgoing>Flow_review_decision</bpmn:outgoing>
+      <bpmn:participantRef>Participant_reviewer</bpmn:participantRef>
+      <bpmn:participantRef>Participant_manager</bpmn:participantRef>
+      <bpmn:messageFlowRef>MessageFlow_start_review</bpmn:messageFlowRef>
+    </bpmn:choreographyTask>
+    <bpmn:exclusiveGateway id="Gateway_review_decision" name="Review outcome?">
+      <bpmn:incoming>Flow_review_decision</bpmn:incoming>
+      <bpmn:outgoing>Flow_decision_revise</bpmn:outgoing>
+      <bpmn:outgoing>Flow_decision_approve</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:choreographyTask id="Task_request_revision" name="Request revision" initiatingParticipantRef="Participant_reviewer" pl:taskId="request_revision" pl:evidenceRequired="true" pl:fromState="under_review" pl:toState="revision_requested">
+      <bpmn:incoming>Flow_decision_revise</bpmn:incoming>
+      <bpmn:outgoing>Flow_revision_resubmit</bpmn:outgoing>
+      <bpmn:participantRef>Participant_reviewer</bpmn:participantRef>
+      <bpmn:participantRef>Participant_applicant</bpmn:participantRef>
+      <bpmn:messageFlowRef>MessageFlow_request_revision</bpmn:messageFlowRef>
+    </bpmn:choreographyTask>
+    <bpmn:choreographyTask id="Task_resubmit_document" name="Resubmit document" initiatingParticipantRef="Participant_applicant" pl:taskId="resubmit_document" pl:evidenceRequired="true" pl:fromState="revision_requested" pl:toState="submitted">
+      <bpmn:incoming>Flow_revision_resubmit</bpmn:incoming>
+      <bpmn:outgoing>Flow_resubmit_review</bpmn:outgoing>
+      <bpmn:participantRef>Participant_applicant</bpmn:participantRef>
+      <bpmn:participantRef>Participant_reviewer</bpmn:participantRef>
+      <bpmn:messageFlowRef>MessageFlow_resubmit</bpmn:messageFlowRef>
+    </bpmn:choreographyTask>
+    <bpmn:choreographyTask id="Task_approve_document" name="Approve document" initiatingParticipantRef="Participant_manager" pl:taskId="approve_document" pl:evidenceRequired="true" pl:fromState="under_review" pl:toState="approved">
+      <bpmn:incoming>Flow_decision_approve</bpmn:incoming>
+      <bpmn:outgoing>Flow_approve_archive</bpmn:outgoing>
+      <bpmn:participantRef>Participant_manager</bpmn:participantRef>
+      <bpmn:participantRef>Participant_archivist</bpmn:participantRef>
+      <bpmn:messageFlowRef>MessageFlow_approve</bpmn:messageFlowRef>
+    </bpmn:choreographyTask>
+    <bpmn:choreographyTask id="Task_archive_document" name="Archive document" initiatingParticipantRef="Participant_archivist" pl:taskId="archive_document" pl:evidenceRequired="false" pl:fromState="approved" pl:toState="archived">
+      <bpmn:incoming>Flow_approve_archive</bpmn:incoming>
+      <bpmn:outgoing>Flow_archive_end</bpmn:outgoing>
+      <bpmn:participantRef>Participant_archivist</bpmn:participantRef>
+      <bpmn:participantRef>Participant_applicant</bpmn:participantRef>
+      <bpmn:messageFlowRef>MessageFlow_archive</bpmn:messageFlowRef>
+    </bpmn:choreographyTask>
+    <bpmn:endEvent id="End_archived" name="Archived" pl:state="archived">
+      <bpmn:incoming>Flow_archive_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_start_submit" sourceRef="Start_draft" targetRef="Task_submit_document" />
+    <bpmn:sequenceFlow id="Flow_submit_review" sourceRef="Task_submit_document" targetRef="Task_start_review" />
+    <bpmn:sequenceFlow id="Flow_review_decision" sourceRef="Task_start_review" targetRef="Gateway_review_decision" />
+    <bpmn:sequenceFlow id="Flow_decision_revise" name="Revise" sourceRef="Gateway_review_decision" targetRef="Task_request_revision" />
+    <bpmn:sequenceFlow id="Flow_decision_approve" name="Approve" sourceRef="Gateway_review_decision" targetRef="Task_approve_document" />
+    <bpmn:sequenceFlow id="Flow_revision_resubmit" sourceRef="Task_request_revision" targetRef="Task_resubmit_document" />
+    <bpmn:sequenceFlow id="Flow_resubmit_review" sourceRef="Task_resubmit_document" targetRef="Task_start_review" />
+    <bpmn:sequenceFlow id="Flow_approve_archive" sourceRef="Task_approve_document" targetRef="Task_archive_document" />
+    <bpmn:sequenceFlow id="Flow_archive_end" sourceRef="Task_archive_document" targetRef="End_archived" />
+  </bpmn:choreography>
+  <bpmndi:BPMNDiagram id="Diagram_document_approval_choreography">
+    <bpmndi:BPMNPlane id="Plane_document_approval_choreography" bpmnElement="Choreography_document_approval_v1">
+      <bpmndi:BPMNShape id="Start_draft_di" bpmnElement="Start_draft">
+        <dc:Bounds x="120" y="282" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_submit_document_di" bpmnElement="Task_submit_document">
+        <dc:Bounds x="200" y="245" width="130" height="110" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_submit_document_band_applicant_di" bpmnElement="Participant_applicant" choreographyActivityShape="Task_submit_document_di" participantBandKind="top_initiating" isMessageVisible="false">
+        <dc:Bounds x="200" y="245" width="130" height="20" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_submit_document_band_reviewer_di" bpmnElement="Participant_reviewer" choreographyActivityShape="Task_submit_document_di" participantBandKind="bottom_non_initiating" isMessageVisible="false">
+        <dc:Bounds x="200" y="335" width="130" height="20" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_start_review_di" bpmnElement="Task_start_review">
+        <dc:Bounds x="400" y="245" width="130" height="110" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_start_review_band_reviewer_di" bpmnElement="Participant_reviewer" choreographyActivityShape="Task_start_review_di" participantBandKind="top_initiating" isMessageVisible="false">
+        <dc:Bounds x="400" y="245" width="130" height="20" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_start_review_band_manager_di" bpmnElement="Participant_manager" choreographyActivityShape="Task_start_review_di" participantBandKind="bottom_non_initiating" isMessageVisible="false">
+        <dc:Bounds x="400" y="335" width="130" height="20" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_request_revision_di" bpmnElement="Task_request_revision">
+        <dc:Bounds x="720" y="95" width="130" height="110" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_request_revision_band_reviewer_di" bpmnElement="Participant_reviewer" choreographyActivityShape="Task_request_revision_di" participantBandKind="top_initiating" isMessageVisible="false">
+        <dc:Bounds x="720" y="95" width="130" height="20" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_request_revision_band_applicant_di" bpmnElement="Participant_applicant" choreographyActivityShape="Task_request_revision_di" participantBandKind="bottom_non_initiating" isMessageVisible="false">
+        <dc:Bounds x="720" y="185" width="130" height="20" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_resubmit_document_di" bpmnElement="Task_resubmit_document">
+        <dc:Bounds x="920" y="95" width="130" height="110" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_resubmit_document_band_applicant_di" bpmnElement="Participant_applicant" choreographyActivityShape="Task_resubmit_document_di" participantBandKind="top_initiating" isMessageVisible="false">
+        <dc:Bounds x="920" y="95" width="130" height="20" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_resubmit_document_band_reviewer_di" bpmnElement="Participant_reviewer" choreographyActivityShape="Task_resubmit_document_di" participantBandKind="bottom_non_initiating" isMessageVisible="false">
+        <dc:Bounds x="920" y="185" width="130" height="20" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_approve_document_di" bpmnElement="Task_approve_document">
+        <dc:Bounds x="720" y="395" width="130" height="110" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_approve_document_band_manager_di" bpmnElement="Participant_manager" choreographyActivityShape="Task_approve_document_di" participantBandKind="top_initiating" isMessageVisible="false">
+        <dc:Bounds x="720" y="395" width="130" height="20" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_approve_document_band_archivist_di" bpmnElement="Participant_archivist" choreographyActivityShape="Task_approve_document_di" participantBandKind="bottom_non_initiating" isMessageVisible="false">
+        <dc:Bounds x="720" y="485" width="130" height="20" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_archive_document_di" bpmnElement="Task_archive_document">
+        <dc:Bounds x="920" y="395" width="130" height="110" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_archive_document_band_archivist_di" bpmnElement="Participant_archivist" choreographyActivityShape="Task_archive_document_di" participantBandKind="top_initiating" isMessageVisible="false">
+        <dc:Bounds x="920" y="395" width="130" height="20" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_archive_document_band_applicant_di" bpmnElement="Participant_applicant" choreographyActivityShape="Task_archive_document_di" participantBandKind="bottom_non_initiating" isMessageVisible="false">
+        <dc:Bounds x="920" y="485" width="130" height="20" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_review_decision_di" bpmnElement="Gateway_review_decision" isMarkerVisible="true">
+        <dc:Bounds x="620" y="275" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="548" y="330" width="80" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_archived_di" bpmnElement="End_archived">
+        <dc:Bounds x="1112" y="432" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_start_submit_di" bpmnElement="Flow_start_submit">
+        <di:waypoint x="156" y="300" />
+        <di:waypoint x="200" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_submit_review_di" bpmnElement="Flow_submit_review">
+        <di:waypoint x="330" y="300" />
+        <di:waypoint x="400" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_review_decision_di" bpmnElement="Flow_review_decision">
+        <di:waypoint x="530" y="300" />
+        <di:waypoint x="620" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_decision_revise_di" bpmnElement="Flow_decision_revise">
+        <di:waypoint x="645" y="275" />
+        <di:waypoint x="645" y="150" />
+        <di:waypoint x="720" y="150" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="652" y="205" width="40" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_decision_approve_di" bpmnElement="Flow_decision_approve">
+        <di:waypoint x="645" y="325" />
+        <di:waypoint x="645" y="450" />
+        <di:waypoint x="720" y="450" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="652" y="382" width="50" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_revision_resubmit_di" bpmnElement="Flow_revision_resubmit">
+        <di:waypoint x="850" y="150" />
+        <di:waypoint x="920" y="150" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_resubmit_review_di" bpmnElement="Flow_resubmit_review">
+        <di:waypoint x="985" y="95" />
+        <di:waypoint x="985" y="60" />
+        <di:waypoint x="465" y="60" />
+        <di:waypoint x="465" y="245" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_approve_archive_di" bpmnElement="Flow_approve_archive">
+        <di:waypoint x="850" y="450" />
+        <di:waypoint x="920" y="450" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_archive_end_di" bpmnElement="Flow_archive_end">
+        <di:waypoint x="1050" y="450" />
+        <di:waypoint x="1112" y="450" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -171,14 +171,37 @@ export function createDatabase(connectionString) {
       return rowCount;
     },
 
+    /**
+     * Every process the database knows on this network, for the dashboard: current position,
+     * model, first and last on-chain activity, fees, and the evidence picture (commitments and the
+     * latest check of each). All figures come from the projection, which only follows the chain.
+     */
     async listProcesses(network) {
       const { rows } = await pool.query(
-        `SELECT p.policy_id, p.instance_id, p.current_state, p.current_step, p.status, p.updated_at, c.synced_at
-         FROM processes p LEFT JOIN sync_checkpoints c USING (network, policy_id)
-         WHERE p.network = $1 ORDER BY p.updated_at DESC`, [network]);
+        `SELECT p.policy_id, p.instance_id, p.current_state, p.current_step, p.current_tx_hash, p.status, p.updated_at, p.roles,
+                c.synced_at, c.orphaned, d.model_id AS model_name, d.is_placeholder AS model_placeholder,
+                t.started_at, t.last_activity, t.commitments, t.fees,
+                e.verified, e.failed
+         FROM processes p
+         LEFT JOIN sync_checkpoints c USING (network, policy_id)
+         LEFT JOIN process_definitions d ON d.model_hash = p.model_hash
+         LEFT JOIN LATERAL (SELECT min(block_time) AS started_at, max(block_time) AS last_activity,
+                                   count(evidence_hash) AS commitments, sum(fee_lovelace) AS fees
+                            FROM transitions t WHERE t.network = p.network AND t.policy_id = p.policy_id) t ON true
+         LEFT JOIN LATERAL (SELECT count(*) FILTER (WHERE r.result = 'verified') AS verified,
+                                   count(*) FILTER (WHERE r.result IS NOT NULL AND r.result <> 'verified') AS failed
+                            FROM transitions t2
+                            LEFT JOIN LATERAL (SELECT result FROM verification_runs v
+                              WHERE v.network = t2.network AND v.tx_hash = t2.tx_hash ORDER BY checked_at DESC, run_id DESC LIMIT 1) r ON true
+                            WHERE t2.network = p.network AND t2.policy_id = p.policy_id AND t2.evidence_hash IS NOT NULL) e ON true
+         WHERE p.network = $1 ORDER BY coalesce(t.last_activity, p.updated_at) DESC, p.policy_id`, [network]);
       return rows.map((row) => ({
         policyId: row.policy_id, instanceId: row.instance_id, currentState: row.current_state,
-        currentStep: row.current_step, status: row.status, updatedAt: row.updated_at, syncedAt: row.synced_at,
+        currentStep: row.current_step, currentTxHash: row.current_tx_hash, status: row.status, updatedAt: row.updated_at, syncedAt: row.synced_at,
+        roles: row.roles, model: row.model_name == null ? null : { modelId: row.model_name, placeholder: row.model_placeholder },
+        startedAt: row.started_at, lastActivity: row.last_activity, orphaned: row.orphaned ?? 0,
+        feesLovelace: row.fees == null ? null : String(row.fees),
+        evidence: { commitments: Number(row.commitments ?? 0), verified: Number(row.verified ?? 0), failed: Number(row.failed ?? 0) },
       }));
     },
 

@@ -6,6 +6,10 @@ export interface DbTransition {
   txHash: string;
   step: number;
   taskId: string;
+  fromState?: string | null;
+  toState?: string;
+  role?: string;
+  feeLovelace?: string | null;
   blockHeight: number;
   blockTime: string;
   evidenceHash: string | null;
@@ -28,6 +32,25 @@ export interface DbProcess {
   tipHeight?: number | null;
   securityParam?: number | null;
   orphaned?: Array<{ txHash: string; step: number; reason: "replaced" | "no_longer_on_chain"; replacedBy: string | null; orphanedAt: string }>;
+}
+
+/** One row of the dashboard (GET /processes): every process the database knows on a network. */
+export interface DbProcessSummary {
+  policyId: string;
+  instanceId: string;
+  currentState: string;
+  currentStep: number;
+  currentTxHash: string;
+  status: "active" | "archived";
+  updatedAt: string;
+  syncedAt: string | null;
+  roles: Record<string, string>;
+  model: { modelId: string; placeholder: boolean } | null;
+  startedAt: string | null;
+  lastActivity: string | null;
+  orphaned: number;
+  feesLovelace: string | null;
+  evidence: { commitments: number; verified: number; failed: number };
 }
 
 export interface SyncResult {
@@ -66,6 +89,11 @@ export class ProcessDatabaseApi {
   /** Server re-reads the process from the chain (Koios on preview, Yaci Store on devkit) and writes it to PostgreSQL. */
   sync(policyId: string, network = "preview") {
     return this.request<SyncResult>(`processes/${policyId}/sync?network=${network}`, { method: "POST" });
+  }
+
+  /** Every process the database knows on this network (dashboard). */
+  async listProcesses(network = "preview") {
+    return (await this.request<{ processes: DbProcessSummary[] }>(`processes?network=${network}`)).processes;
   }
 
   getProcess(policyId: string, network = "preview") {

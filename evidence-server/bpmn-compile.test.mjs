@@ -72,5 +72,49 @@ describe("BPMN compiler", () => {
     expect(problems).toMatch(/Task_place_order is not on any path from the start event/);
   });
 
+  it("compiles the choreography version of the deployed model to the same tables", async () => {
+    const compiled = compileModel(parseBpmn(await read("document-approval-choreography-v1.bpmn")));
+    expect(compiled.problems).toEqual([]);
+    expect(compiled).toMatchObject({ modelId: "document-approval-choreography-v1", initialState: "draft", terminalStates: ["archived"],
+      roles: ["applicant", "reviewer", "manager", "archivist"] });
+    expect(compiled.transitions).toEqual(definition.transitions);
+    expect(compiled.transitions.map(key).sort()).toEqual((await aikenTable()).map(key).sort());
+  });
+
+  it("takes the signing role of a choreography task from its initiating participant", async () => {
+    const model = parseBpmn(await read("document-approval-choreography-v1.bpmn"));
+    expect(model.kind).toBe("choreography");
+    const approve = model.tasks.find((t) => t.taskId === "approve_document");
+    expect(approve).toMatchObject({ role: "manager", initiator: "Participant_manager",
+      participantRefs: ["Participant_manager", "Participant_archivist"], messageFlowRefs: ["MessageFlow_approve"] });
+  });
+
+  it("reports choreography tasks that break the choreography rules", async () => {
+    const original = await read("document-approval-choreography-v1.bpmn");
+    const broken = original
+      // The manager no longer takes part in Start review, so it cannot know when to approve.
+      .replace(/(<bpmn:participantRef>Participant_reviewer<\/bpmn:participantRef>\s*)<bpmn:participantRef>Participant_manager<\/bpmn:participantRef>(\s*<bpmn:messageFlowRef>MessageFlow_start_review)/,
+        "$1<bpmn:participantRef>Participant_applicant</bpmn:participantRef>$2")
+      .replace('targetRef="Participant_manager" messageRef="Message_review_notice"', 'targetRef="Participant_applicant" messageRef="Message_review_notice"')
+      // Archive document is initiated by somebody who does not take part in it.
+      .replace('initiatingParticipantRef="Participant_archivist"', 'initiatingParticipantRef="Participant_reviewer"')
+      // Request revision loses its initiating message.
+      .replace("<bpmn:messageFlowRef>MessageFlow_request_revision</bpmn:messageFlowRef>", "");
+    const problems = compileModel(parseBpmn(broken)).problems.join("\n");
+    expect(problems).toMatch(/Task_approve_document: initiator Participant_manager does not take part in the preceding task Task_start_review/);
+    expect(problems).toMatch(/Task_archive_document: the initiator Participant_reviewer is not one of its participants/);
+    expect(problems).toMatch(/Task_request_revision has no initiating message from Participant_reviewer/);
+    // The changed initiator also changes the signing role, so the table no longer matches the validator.
+    expect(compileModel(parseBpmn(broken)).transitions.find((t) => t.taskId === "archive_document").role).toBe("reviewer");
+  });
+
+  it("reports process-only elements inside a choreography", async () => {
+    const xml = (await read("document-approval-choreography-v1.bpmn"))
+      .replace('<bpmn:endEvent id="End_archived"', '<bpmn:userTask id="Task_x" /><bpmn:parallelGateway id="Gateway_x" /><bpmn:endEvent id="End_archived"');
+    const problems = compileModel(parseBpmn(xml)).problems.join("\n");
+    expect(problems).toMatch(/userTask is outside the supported subset/);
+    expect(problems).toMatch(/parallelGateway is outside the supported subset/);
+  });
+
   it("refuses a file that is not BPMN", () => expect(() => parseBpmn("<definitions />")).toThrow(/Not a BPMN 2.0 file/));
 });

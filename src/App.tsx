@@ -6,6 +6,7 @@ import type { ProcessGateway } from "./chain/gateway";
 import type { CardanoGateway, PreparedTransaction, WrongWalletResult, WrongWalletVariant } from "./chain/cardano";
 import { ProcessMap } from "./components/ProcessMap";
 import { History } from "./components/History";
+import { Dashboard } from "./components/Dashboard";
 import type { devkitNetwork as DevkitNetworkFactory } from "./cardano/network";
 import "./styles.css";
 import "./mode.css";
@@ -31,6 +32,8 @@ export default function App() {
   const [gateway, setGateway] = useState<ProcessGateway>(() => new SimulationGateway());
   const [mode, setMode] = useState<"simulation" | "cardano">("simulation");
   const [walletId, setWalletId] = useState<string | null>(null);
+  /** "dashboard" lists every process in the database; "process" is the single-process view. */
+  const [view, setView] = useState<"process" | "dashboard">(() => new URLSearchParams(window.location.search).has("dashboard") ? "dashboard" : "process");
   const wallets = useMemo(() => detectedWallets(), []);
   const [instance, setInstance] = useState<ProcessInstance | null>(null);
   const [history, setHistory] = useState<ExecutionRecord[]>([]);
@@ -220,10 +223,20 @@ export default function App() {
   return <div className="app-shell">
     <header className="topbar">
       <strong>BPMN Process Monitor</strong>
+      <nav className="view-tabs">
+        <button className={view === "dashboard" ? "current" : ""} onClick={() => setView("dashboard")}>All processes</button>
+        <button className={view === "process" ? "current" : ""} onClick={() => setView("process")}>Process</button>
+      </nav>
       <span className="network">Network: {mode === "cardano" ? (isDevkit ? "Yaci DevKit (local devnet)" : "Cardano Preview") : "simulation"}</span>
     </header>
 
     <main id="top">
+      {view === "dashboard" ? <>
+        <Dashboard network={cardano?.network.id ?? "preview"}
+          canOpen={(network) => Boolean(cardano) && mode === "cardano" && cardano!.network.id === network}
+          onOpen={(policyId) => { if (!cardano) return; setView("process"); void run(() => cardano.trackProcessOrCreationTx(policyId), "Process rebuilt from the chain."); }} />
+        <p className="dashboard-note">{message}</p>
+      </> : <>
       <section className="controls">
         <div className="hero-actions">
           <div className="mode-controls">
@@ -334,6 +347,7 @@ export default function App() {
             <tbody>{negativeTests.map((item) => <tr key={item.attemptedAt}><td>{item.id}</td><td>{item.task} (from {item.state})</td><td><code>{item.roleKey.slice(0, 10)}…</code></td><td><code>{item.connectedKey.slice(0, 10)}…</code></td><td><b>{item.outcome}</b></td><td><small>{item.node}<br />evaluator {item.evaluator}</small></td></tr>)}</tbody></table>
         </section>}
       </> : <section className="empty"><h2>No process loaded</h2><p>{mode === "cardano" ? `A real ${networkLabel} transaction will mint the process thread token and lock the initial inline datum.` : "Connect a Preview wallet or the local Yaci DevKit wallet for real transactions, or explore the workflow in the simulator."}</p></section>}
+      </>}
     </main>
   </div>;
 }

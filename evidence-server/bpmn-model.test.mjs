@@ -13,7 +13,7 @@ describe("BPMN model", () => {
   });
 
   it("matches the implemented transitions, roles and evidence rules", async () => {
-    const [entry] = await loadModels();
+    const entry = (await loadModels()).find((e) => e.file === "models/document-approval-v1.bpmn");
     expect(entry.model.modelId).toBe(PROCESS_MODEL_ID);
     expect(entry.model.tasks).toHaveLength(6);
     expect(checkModel(entry.model, transitions)).toEqual([]);

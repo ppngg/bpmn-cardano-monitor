@@ -187,6 +187,17 @@ describe.skipIf(!ADMIN_URL)("PostgreSQL evidence database", () => {
     expect((await (await fetch(`${base}/processes`)).json()).processes).toHaveLength(1);
   });
 
+  it("lists every process with the figures the dashboard shows", async () => {
+    const [row] = (await (await fetch(`${base}/processes`)).json()).processes;
+    expect(row).toMatchObject({ policyId: POLICY, instanceId: INSTANCE, currentState: "submitted", currentStep: 4, status: "active",
+      currentTxHash: "a4".repeat(32), orphaned: 0, feesLovelace: String(5 * 317365),
+      // Steps 1, 3 and 4 commit evidence; only step 1 has been checked, and its latest check failed.
+      evidence: { commitments: 3, verified: 0, failed: 1 } });
+    expect(new Date(row.startedAt).getTime()).toBe((1_800_000_000 + 10) * 1000);
+    expect(new Date(row.lastActivity).getTime()).toBe((1_800_000_000 + 14) * 1000);
+    expect(row.roles).toBeTruthy();
+  });
+
   it("marks never-committed manifests as orphaned after the grace period", async () => {
     await db.pool.query("UPDATE evidence_manifests SET created_at = now() - interval '2 days' WHERE status = 'stored'");
     expect(await db.markOrphans(24)).toBe(1);

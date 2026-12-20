@@ -30,8 +30,10 @@ export const BPMN_NAMESPACE = "http://www.omg.org/spec/BPMN/20100524/MODEL";
 export const EXTENSION_NAMESPACE = "https://process-ledger.example/bpmn/1";
 
 /**
- * Reader for the supported BPMN subset (docs/supported-bpmn.md). It works for any model in the
- * subset, whatever prefixes the modeller chose: the BPMN and extension prefixes are resolved
+ * Reader for the supported BPMN subset (docs/supported-bpmn.md). It reads either a process model
+ * (a process whose lanes are the roles) or a choreography model (choreography tasks between
+ * participants; the initiating participant is the role that signs the task's transaction). It
+ * works for any model in the subset, whatever prefixes the modeller chose: the BPMN and extension prefixes are resolved
  * from their xmlns declarations (a default namespace without prefix works too). Comments and
  * the diagram (BPMNDI) part are ignored. It is not a general XML parser.
  */
@@ -49,8 +51,10 @@ export function parseBpmn(xml) {
   const pl = (a, key) => a[`${ext}:${key}`];
 
   const process = xml.match(tagRe("process", ""));
-  if (!process) throw new Error("No BPMN process element.");
-  const body = xml.match(new RegExp(`<${bp}process\\b[\\s\\S]*?<\\/${bp}process>`))?.[0] ?? "";
+  const choreography = process ? null : xml.match(tagRe("choreography", ""));
+  if (!process && !choreography) throw new Error("No BPMN process or choreography element.");
+  const kind = process ? "process" : "choreography";
+  const body = xml.match(new RegExp(`<${bp}${kind}\\b[\\s\\S]*?<\\/${bp}${kind}>`))?.[0] ?? "";
   const lanes = [...body.matchAll(new RegExp(`<${bp}lane\\b([^>]*)>([\\s\\S]*?)<\\/${bp}lane>`, "g"))].map((match) => {
     const a = attributes(match[1]);
     return {
@@ -59,8 +63,7 @@ export function parseBpmn(xml) {
     };
   });
   const laneOf = (id) => lanes.find((lane) => lane.nodes.includes(id));
-  const tasks = [...body.matchAll(tagRe("userTask|task|serviceTask|manualTask|scriptTask|sendTask|receiveTask|businessRuleTask"))].map((match) => {
-    const a = attributes(match[1]);
+  const taskFields = (a) => {
     const evidence = pl(a, "evidenceRequired");
     return {
       elementId: a.id,
@@ -70,9 +73,34 @@ export function parseBpmn(xml) {
       to: pl(a, "toState"),
       evidenceRequired: evidence === "true",
       evidenceAttribute: evidence,
-      role: laneOf(a.id)?.["pl:role"],
     };
-  });
+  };
+  const childRefs = (inner, name) => [...inner.matchAll(new RegExp(`<${bp}${name}>([^<]+)<\\/${bp}${name}>`, "g"))].map((ref) => ref[1].trim());
+  // Choreography: participants are the roles, and each choreography task is an interaction
+  // between participants that one of them initiates.
+  const participants = kind === "choreography"
+    ? [...body.matchAll(tagRe("participant"))].map((m) => { const a = attributes(m[1]); return { id: a.id, name: a.name, "pl:role": pl(a, "role") }; })
+    : [];
+  const messageFlows = kind === "choreography"
+    ? [...body.matchAll(tagRe("messageFlow"))].map((m) => { const a = attributes(m[1]); return { id: a.id, source: a.sourceRef, target: a.targetRef, message: a.messageRef }; })
+    : [];
+  const tasks = kind === "process"
+    ? [...body.matchAll(tagRe("userTask|task|serviceTask|manualTask|scriptTask|sendTask|receiveTask|businessRuleTask"))].map((match) => {
+      const a = attributes(match[1]);
+      return { ...taskFields(a), role: laneOf(a.id)?.["pl:role"] };
+    })
+    : [...body.matchAll(new RegExp(`<${bp}choreographyTask\\b([^>]*?)(?:\\/>|>([\\s\\S]*?)<\\/${bp}choreographyTask>)`, "g"))].map((match) => {
+      const a = attributes(match[1]);
+      const inner = match[2] ?? "";
+      const initiator = a.initiatingParticipantRef;
+      return {
+        ...taskFields(a),
+        role: participants.find((p) => p.id === initiator)?.["pl:role"],
+        initiator,
+        participantRefs: childRefs(inner, "participantRef"),
+        messageFlowRefs: childRefs(inner, "messageFlowRef"),
+      };
+    });
   const flows = [...body.matchAll(tagRe("sequenceFlow"))].map((match) => attributes(match[1]))
     .map((a) => ({ id: a.id, source: a.sourceRef, target: a.targetRef, name: a.name }));
   const gateways = [...body.matchAll(tagRe("exclusiveGateway|parallelGateway|inclusiveGateway|eventBasedGateway|complexGateway"))].map((m) => attributes(m[1]).id);
@@ -80,8 +108,8 @@ export function parseBpmn(xml) {
   const starts = [...body.matchAll(tagRe("startEvent"))].map((m) => withState(attributes(m[1])));
   const ends = [...body.matchAll(tagRe("endEvent"))].map((m) => withState(attributes(m[1])));
   const elements = [...new Set([...body.matchAll(new RegExp(`<${bp}(\\w+)\\b`, "g"))].map((m) => m[1]))];
-  const p = attributes(process[1]);
-  return { modelId: pl(p, "modelId"), processId: p.id, name: p.name, lanes, tasks, flows, gateways, starts, ends, elements };
+  const p = attributes((process ?? choreography)[1]);
+  return { kind, modelId: pl(p, "modelId"), processId: p.id, name: p.name, lanes, participants, messageFlows, tasks, flows, gateways, starts, ends, elements };
 }
 
 /**
@@ -93,16 +121,73 @@ export const SUPPORTED_ELEMENTS = new Set([
   "sequenceFlow", "incoming", "outgoing", "documentation", "conditionExpression",
 ]);
 
+/** The same subset written as a BPMN choreography: choreography tasks between participants. */
+export const SUPPORTED_CHOREOGRAPHY_ELEMENTS = new Set([
+  "choreography", "participant", "messageFlow", "choreographyTask", "participantRef", "messageFlowRef",
+  "startEvent", "endEvent", "exclusiveGateway", "sequenceFlow", "incoming", "outgoing", "documentation", "conditionExpression",
+]);
+
+function subsetProblems(model) {
+  const supported = model.kind === "choreography" ? SUPPORTED_CHOREOGRAPHY_ELEMENTS : SUPPORTED_ELEMENTS;
+  return (model.elements ?? []).filter((element) => !supported.has(element))
+    .map((element) => `BPMN element ${element} is outside the supported subset.`);
+}
+
+/**
+ * Rules that only apply to a choreography model:
+ * - every choreography task names an initiating participant that takes part in it, at least one
+ *   other participant, and an initiating message flow from the initiator to another participant
+ *   (the message that carries the task's evidence manifest);
+ * - the sequencing rule of BPMN 2.0 choreographies: the initiator of a task
+ *   must have taken part in every task that directly precedes it, looking through gateways.
+ *   Otherwise the initiator could not know that it is its turn.
+ */
+export function choreographyProblems(model) {
+  if (model.kind !== "choreography") return [];
+  const problems = [];
+  const participantIds = new Set(model.participants.map((p) => p.id));
+  for (const p of model.participants) if (!p["pl:role"]) problems.push(`Participant ${p.id} has no pl:role.`);
+  for (const task of model.tasks) {
+    const where = `Choreography task ${task.elementId}`;
+    if (!task.initiator) { problems.push(`${where} has no initiatingParticipantRef.`); continue; }
+    for (const ref of task.participantRefs) if (!participantIds.has(ref)) problems.push(`${where} refers to unknown participant ${ref}.`);
+    if (!task.participantRefs.includes(task.initiator)) problems.push(`${where}: the initiator ${task.initiator} is not one of its participants.`);
+    if (new Set(task.participantRefs).size < 2) problems.push(`${where} needs at least two participants.`);
+    const flows = task.messageFlowRefs.map((id) => model.messageFlows.find((flow) => flow.id === id));
+    if (flows.some((flow) => !flow)) problems.push(`${where} refers to an unknown message flow.`);
+    if (!flows.some((flow) => flow && flow.source === task.initiator && flow.target !== task.initiator && task.participantRefs.includes(flow.target))) {
+      problems.push(`${where} has no initiating message from ${task.initiator} to another participant.`);
+    }
+  }
+  // Sequencing rule: walk backwards from each task through gateways to the preceding tasks.
+  const byElement = new Map(model.tasks.map((task) => [task.elementId, task]));
+  for (const task of model.tasks) {
+    const preceding = new Set();
+    const queue = [task.elementId];
+    const visited = new Set();
+    while (queue.length) {
+      const target = queue.shift();
+      for (const flow of model.flows.filter((f) => f.target === target)) {
+        if (byElement.has(flow.source)) preceding.add(flow.source);
+        else if (model.gateways.includes(flow.source) && !visited.has(flow.source)) { visited.add(flow.source); queue.push(flow.source); }
+      }
+    }
+    for (const id of preceding) {
+      if (!byElement.get(id).participantRefs.includes(task.initiator)) {
+        problems.push(`Choreography task ${task.elementId}: initiator ${task.initiator} does not take part in the preceding task ${id}.`);
+      }
+    }
+  }
+  return problems;
+}
+
 /**
  * Checks the BPMN model against the implemented transitions. Returns a list of problems
  * (empty = consistent): every task maps to exactly one transition with the same states, role
  * and evidence rule, and every path task → (gateway →) task chains the states correctly.
  */
 export function checkModel(model, transitions) {
-  const problems = [];
-  for (const element of model.elements ?? []) {
-    if (!SUPPORTED_ELEMENTS.has(element)) problems.push(`BPMN element ${element} is outside the supported subset.`);
-  }
+  const problems = [...subsetProblems(model), ...choreographyProblems(model)];
   if ((model.starts ?? []).length !== 1) problems.push(`The process needs exactly one start event; it has ${(model.starts ?? []).length}.`);
   const byTask = new Map(model.tasks.map((task) => [task.taskId, task]));
   for (const t of transitions) {
@@ -151,10 +236,7 @@ const SNAKE = /^[a-z][a-z0-9_]*$/;
  * duplicate tasks, unreachable states or tasks, and states from which no end can be reached.
  */
 export function compileModel(model) {
-  const problems = [];
-  for (const element of model.elements ?? []) {
-    if (!SUPPORTED_ELEMENTS.has(element)) problems.push(`BPMN element ${element} is outside the supported subset.`);
-  }
+  const problems = [...subsetProblems(model), ...choreographyProblems(model)];
   if (!model.modelId) problems.push("The process has no pl:modelId.");
   if (model.starts.length !== 1) problems.push(`The process needs exactly one start event; it has ${model.starts.length}.`);
   if (!model.ends.length) problems.push("The process needs at least one end event.");
@@ -175,7 +257,7 @@ export function compileModel(model) {
       else if (!SNAKE.test(task[key])) problems.push(`${where}: state ${task[key]} must be snake_case.`);
     }
     if (task.evidenceAttribute !== "true" && task.evidenceAttribute !== "false") problems.push(`${where}: pl:evidenceRequired must be "true" or "false".`);
-    if (!task.role) problems.push(`${where} is not in a lane with a pl:role.`);
+    if (!task.role) problems.push(model.kind === "choreography" ? `${where} has no initiating participant with a pl:role.` : `${where} is not in a lane with a pl:role.`);
     if (task.from && task.from === task.to) problems.push(`${where} does not change the state.`);
   }
   for (const lane of model.lanes) if (!lane["pl:role"]) problems.push(`Lane ${lane.id} has no pl:role.`);
@@ -211,7 +293,7 @@ export function compileModel(model) {
     const onPath = model.starts[0] ? reach(model.starts[0].id, flowEdges) : new Set();
     for (const task of model.tasks) if (!onPath.has(task.elementId)) problems.push(`Task ${task.elementId} is not on any path from the start event.`);
   }
-  const roles = [...new Set(model.lanes.map((lane) => lane["pl:role"]).filter(Boolean))];
+  const roles = [...new Set((model.kind === "choreography" ? model.participants : model.lanes).map((x) => x["pl:role"]).filter(Boolean))];
   return { modelId: model.modelId, processId: model.processId, name: model.name, initialState, terminalStates, states, roles, transitions, problems };
 }
 

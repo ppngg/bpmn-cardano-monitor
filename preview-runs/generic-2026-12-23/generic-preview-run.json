@@ -1,0 +1,215 @@
+{
+  "network": "preview",
+  "validator": "generic_process",
+  "savedAt": "2026-12-23T12:20:34.012Z",
+  "entries": [
+    {
+      "kind": "create",
+      "at": "2026-12-23T11:16:13.827Z",
+      "modelId": "purchase-request-v1",
+      "policyId": "d92ca29c8d763aa64590c1c13591164316b9901963e626b21c04180a",
+      "txHash": "cc956469f7f92733ef44358be50efb98e0bb6ee56e1102bce540fcfe10eb5963",
+      "label": "Start process",
+      "taskId": null,
+      "fromState": null,
+      "toState": "draft",
+      "step": 0,
+      "signer": "0f33e200a2d11319791699464998e0694ca3db9d7deeb0a5aaac8c3b",
+      "feeLovelace": "296120",
+      "sizeBytes": 2823,
+      "scripts": [
+        {
+          "purpose": "mint",
+          "index": 0,
+          "mem": "147728",
+          "steps": "46298199"
+        }
+      ],
+      "evidence": null
+    },
+    {
+      "kind": "wrong-wallet",
+      "at": "2026-12-23T11:16:56.285Z",
+      "modelId": "purchase-request-v1",
+      "policyId": "d92ca29c8d763aa64590c1c13591164316b9901963e626b21c04180a",
+      "taskId": "submit_request",
+      "wrongWallet": {
+        "policyId": "d92ca29c8d763aa64590c1c13591164316b9901963e626b21c04180a",
+        "state": "draft",
+        "step": 0,
+        "taskId": "submit_request",
+        "requiredRole": "requester",
+        "roleKey": "f3b54a477400bed0db2e71c22f4a45bd34434a59b82af1f5be7c446e",
+        "connectedKey": "0f33e200a2d11319791699464998e0694ca3db9d7deeb0a5aaac8c3b",
+        "bodyHash": "6e8a0ce5f30af4bcd888a9161a69df999a34934152b49fb9f12ce539fd7796a9",
+        "evaluator": "rejected: script evaluation failed (validator returned false)",
+        "node": "rejected: ValidationTagMismatch (IsValid True): the PlutusV3 validator failed (phase 2)",
+        "outcome": "Rejected by validator (phase 2)",
+        "attemptedAt": "2026-12-23T11:16:56.285Z",
+        "evaluatorRaw": "Koios ogmios failed (400): {\"jsonrpc\":\"2.0\",\"method\":\"evaluateTransaction\",\"error\":{\"code\":3010,\"message\":\"Some scripts of the transactions terminated with error(s).\",\"data\":[{\"validator\":{\"index\":0,\"purpose\":\"spend\"},\"error\":{\"code\":3012,\"message\":\"Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.\",\"data\":{\"validationError\":\"An error has occurred:\\nThe machine terminated because of an error, either from a built-in function or from an explicit use of 'error'.\\nCaused by: (error)\",\"traces\":[]}}}]},\"id\":null}",
+        "nodeRaw": "The Preview node rejected the transaction (400): {\"contents\":{\"contents\":{\"contents\":{\"era\":\"ShelleyBasedEraConway\",\"error\":[\"ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure \\\"\\\\nThe PlutusV3 script failed:\\\\nBase64-encoded script bytes:\\\\n\\\\\\\"WQivAQEAMzIiKYAKuiq6GroKq5+queqrnauam64ANIiIiIlmADMAEwBDdUATIwCDAJMAkwCTAJMAkAGRgEGASYBJgEgAzcOkABIwCDAJABkRkZGYAIAIAhEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1ZgFgBQBUAlEzAEAEMA8ANAJG64wCQATAMABQCgpet72xgkYBBgEmASADIjIzABABADIlmACADFL1wRMyJZgAmAKAFEzAMACMwBABAAYmYAgAgAKAQMAsAEwDAAUAlIwCDAJMAkwCTAJABm4dIAJIiIiIiKYAJgJAFTARAKkSzABMAkwDzdUAFEyMjIyMjKYAJuuMBkAGbrjAZAGm64wGQBZuuMBkASbrTAZADSIiJZgAmA+ANEyMwAQATdYYD4BBEswAQAYB0TIzADADMCIAI3XGBAACgPIsgOBgMgAmAwACYC4AJgLAAmAqACYCBuqACiyAckRGRmRGYAQAQAJEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1pgLABQBUBREzAEAEMBoANAUG64wFAATAXABQFRmASAIAGKQACRERkZkSzABMA4AKJkswATAPMBU3VABRWYAJgLG6oAKJkswATAbABiZLMAEzcebrjAXABAViswATALN1pgMAAxWYAJkZgAgAm6wwHDAZN1QBREswAQAYpQiswATN15gOmA0bqjAdABAiilGJmAEAEYDwAKAwQG0TJZgAmA6ADEyMlmACYBxgNG6oAGKzABM3Hm64wHjAbN1QAIA0TJZgAmbh0gBDAbN1QAMTIzANABFZgAmbjzdcYCZgOm6oAE3XGAqYDpuqAjiswATAWN1pgLmA6bqgAYrMAEzcOkCAbjTdcYEBgOm6oAGKzABM3Hm64wFTAdN1QAJuuMCAwHTdUBHFZgAmRmRLMAEzcOYAQAJutMBYwIDdUBNEyMwAQAQAiJZgAgAxSjFZgAmbh0gODcabrjAlABiZgBABGBMADFKCBAQI0UoIDwwAQATdYYCRgPG6oAIiWYAIAMUgAImbgEgAjMAIAIwIwAUCBEzcekQEAN1xgMGA6bqgAYpQQG0UoIDaKUEBtFKCA2ilBAbGA+YDhuqABiyA0MBEwGzdUAFFkBlFkBkYDpgNG6owHTAaN1QAJgOAAxZAaGYBpusMA4wGDdUASR"
+      }
+    },
+    {
+      "kind": "task",
+      "at": "2026-12-23T11:37:14.078Z",
+      "modelId": "purchase-request-v1",
+      "policyId": "d92ca29c8d763aa64590c1c13591164316b9901963e626b21c04180a",
+      "txHash": "a2fe74be04d620411ed8ae7d7d725aff6cff6aa735c14b8288534c5fa65eafab",
+      "label": "Submit request",
+      "taskId": "submit_request",
+      "fromState": "draft",
+      "toState": "submitted",
+      "step": 1,
+      "signer": "f3b54a477400bed0db2e71c22f4a45bd34434a59b82af1f5be7c446e",
+      "feeLovelace": "306552",
+      "sizeBytes": 2939,
+      "scripts": [
+        {
+          "purpose": "spend",
+          "index": 1,
+          "mem": "205106",
+          "steps": "74284116"
+        }
+      ],
+      "evidence": {
+        "manifestHash": "fe376feb7a3c0c6475e44344eff0c1048032b555a5b9183a97dcc54bf12979c4",
+        "manifest": {
+          "schemaVersion": 1,
+          "processInstanceId": "50776caff549f589917b82955beb229058f114dac9cc204316daac494efb2820",
+          "stepNumber": 1,
+          "taskId": "submit_request",
+          "fileName": "1-applicant-submit-document.pdf",
+          "mediaType": "application/pdf",
+          "fileSize": 2372,
+          "fileHash": "8e3ad1f5b50c856c62e02873619e41a53594fd5de537199726c9c3c7f3470aab",
+          "createdAt": "2026-12-23T11:18:00.663Z",
+          "submittedBy": "requester"
+        }
+      }
+    },
+    {
+      "kind": "wrong-wallet",
+      "at": "2026-12-23T11:37:58.072Z",
+      "modelId": "purchase-request-v1",
+      "policyId": "d92ca29c8d763aa64590c1c13591164316b9901963e626b21c04180a",
+      "taskId": "reject_request",
+      "wrongWallet": {
+        "policyId": "d92ca29c8d763aa64590c1c13591164316b9901963e626b21c04180a",
+        "state": "submitted",
+        "step": 1,
+        "taskId": "reject_request",
+        "requiredRole": "approver",
+        "roleKey": "2e94cb81fcd260e14c514045e1759f97ab9d08e53075860c33d80001",
+        "connectedKey": "f3b54a477400bed0db2e71c22f4a45bd34434a59b82af1f5be7c446e",
+        "bodyHash": "616527f83eafba6a7d632f98099908418f084e0a5d541524ec79ba64937a4c63",
+        "evaluator": "rejected: script evaluation failed (validator returned false)",
+        "node": "rejected: ValidationTagMismatch (IsValid True): the PlutusV3 validator failed (phase 2)",
+        "outcome": "Rejected by validator (phase 2)",
+        "attemptedAt": "2026-12-23T11:37:58.072Z",
+        "evaluatorRaw": "Koios ogmios failed (400): {\"jsonrpc\":\"2.0\",\"method\":\"evaluateTransaction\",\"error\":{\"code\":3010,\"message\":\"Some scripts of the transactions terminated with error(s).\",\"data\":[{\"validator\":{\"index\":0,\"purpose\":\"spend\"},\"error\":{\"code\":3012,\"message\":\"Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.\",\"data\":{\"validationError\":\"An error has occurred:\\nThe machine terminated because of an error, either from a built-in function or from an explicit use of 'error'.\\nCaused by: (error)\",\"traces\":[]}}}]},\"id\":null}",
+        "nodeRaw": "The Preview node rejected the transaction (400): {\"contents\":{\"contents\":{\"contents\":{\"era\":\"ShelleyBasedEraConway\",\"error\":[\"ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure \\\"\\\\nThe PlutusV3 script failed:\\\\nBase64-encoded script bytes:\\\\n\\\\\\\"WQivAQEAMzIiKYAKuiq6GroKq5+queqrnauam64ANIiIiIlmADMAEwBDdUATIwCDAJMAkwCTAJMAkAGRgEGASYBJgEgAzcOkABIwCDAJABkRkZGYAIAIAhEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1ZgFgBQBUAlEzAEAEMA8ANAJG64wCQATAMABQCgpet72xgkYBBgEmASADIjIzABABADIlmACADFL1wRMyJZgAmAKAFEzAMACMwBABAAYmYAgAgAKAQMAsAEwDAAUAlIwCDAJMAkwCTAJABm4dIAJIiIiIiKYAJgJAFTARAKkSzABMAkwDzdUAFEyMjIyMjKYAJuuMBkAGbrjAZAGm64wGQBZuuMBkASbrTAZADSIiJZgAmA+ANEyMwAQATdYYD4BBEswAQAYB0TIzADADMCIAI3XGBAACgPIsgOBgMgAmAwACYC4AJgLAAmAqACYCBuqACiyAckRGRmRGYAQAQAJEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1pgLABQBUBREzAEAEMBoANAUG64wFAATAXABQFRmASAIAGKQACRERkZkSzABMA4AKJkswATAPMBU3VABRWYAJgLG6oAKJkswATAbABiZLMAEzcebrjAXABAViswATALN1pgMAAxWYAJkZgAgAm6wwHDAZN1QBREswAQAYpQiswATN15gOmA0bqjAdABAiilGJmAEAEYDwAKAwQG0TJZgAmA6ADEyMlmACYBxgNG6oAGKzABM3Hm64wHjAbN1QAIA0TJZgAmbh0gBDAbN1QAMTIzANABFZgAmbjzdcYCZgOm6oAE3XGAqYDpuqAjiswATAWN1pgLmA6bqgAYrMAEzcOkCAbjTdcYEBgOm6oAGKzABM3Hm64wFTAdN1QAJuuMCAwHTdUBHFZgAmRmRLMAEzcOYAQAJutMBYwIDdUBNEyMwAQAQAiJZgAgAxSjFZgAmbh0gODcabrjAlABiZgBABGBMADFKCBAQI0UoIDwwAQATdYYCRgPG6oAIiWYAIAMUgAImbgEgAjMAIAIwIwAUCBEzcekQEAN1xgMGA6bqgAYpQQG0UoIDaKUEBtFKCA2ilBAbGA+YDhuqABiyA0MBEwGzdUAFFkBlFkBkYDpgNG6owHTAaN1QAJgOAAxZAaGYBpusMA4wGDdUASR"
+      }
+    },
+    {
+      "kind": "task",
+      "at": "2026-12-23T12:10:51.180Z",
+      "modelId": "purchase-request-v1",
+      "policyId": "d92ca29c8d763aa64590c1c13591164316b9901963e626b21c04180a",
+      "txHash": "07e55a0bf1182753652831ec7315adc564871fae81d61ac95cc21415bfce1e0c",
+      "label": "Approve request",
+      "taskId": "approve_request",
+      "fromState": "submitted",
+      "toState": "approved",
+      "step": 2,
+      "signer": "2e94cb81fcd260e14c514045e1759f97ab9d08e53075860c33d80001",
+      "feeLovelace": "306771",
+      "sizeBytes": 2939,
+      "scripts": [
+        {
+          "purpose": "spend",
+          "index": 0,
+          "mem": "209107",
+          "steps": "74115568"
+        }
+      ],
+      "evidence": {
+        "manifestHash": "9f895426a2747cb350d7e2d58c74011bf0cac81f7c6a9a1fae91398f4262be9b",
+        "manifest": {
+          "schemaVersion": 1,
+          "processInstanceId": "50776caff549f589917b82955beb229058f114dac9cc204316daac494efb2820",
+          "stepNumber": 2,
+          "taskId": "approve_request",
+          "fileName": "4-manager-approve-document.pdf",
+          "mediaType": "application/pdf",
+          "fileSize": 2293,
+          "fileHash": "32ba86841c36c128b4e9f8ff842485ba566e55ca3d9a23946d6c109ae8bb372d",
+          "createdAt": "2026-12-23T11:38:56.122Z",
+          "submittedBy": "approver"
+        }
+      }
+    },
+    {
+      "kind": "task",
+      "at": "2026-12-23T12:12:08.881Z",
+      "modelId": "purchase-request-v1",
+      "policyId": "d92ca29c8d763aa64590c1c13591164316b9901963e626b21c04180a",
+      "txHash": "5583d471ef0bc346cb3aef7cf1d02df865695284929599b5c61bdced94bb6b94",
+      "label": "Place order",
+      "taskId": "place_order",
+      "fromState": "approved",
+      "toState": "ordered",
+      "step": 3,
+      "signer": "2bf29cf0f87f4801a699663f085f02d1ce9e3df4fa35aec2173b8a55",
+      "feeLovelace": "307607",
+      "sizeBytes": 2934,
+      "scripts": [
+        {
+          "purpose": "spend",
+          "index": 0,
+          "mem": "222429",
+          "steps": "78105104"
+        }
+      ],
+      "evidence": {
+        "manifestHash": "0bbd54f93cf3aba72c6327613ca72f496e4135a529bf0e314087cbab206ab147",
+        "manifest": {
+          "schemaVersion": 1,
+          "processInstanceId": "50776caff549f589917b82955beb229058f114dac9cc204316daac494efb2820",
+          "stepNumber": 3,
+          "taskId": "place_order",
+          "fileName": "4-manager-approve-document.pdf",
+          "mediaType": "application/pdf",
+          "fileSize": 2293,
+          "fileHash": "32ba86841c36c128b4e9f8ff842485ba566e55ca3d9a23946d6c109ae8bb372d",
+          "createdAt": "2026-12-23T12:11:48.520Z",
+          "submittedBy": "buyer"
+        }
+      }
+    },
+    {
+      "kind": "task",
+      "at": "2026-12-23T12:18:33.913Z",
+      "modelId": "purchase-request-v1",
+      "policyId": "d92ca29c8d763aa64590c1c13591164316b9901963e626b21c04180a",
+      "txHash": "a197745e74915c41452b073bf285da8e836a9ccbe4d1ae061099a7213ed5930a",
+      "label": "Confirm delivery",
+      "taskId": "confirm_delivery",
+      "fromState": "ordered",
+      "toState": "closed",
+      "step": 4,
+      "signer": "f3b54a477400bed0db2e71c22f4a45bd34434a59b82af1f5be7c446e",
+      "feeLovelace": "304780",
+      "sizeBytes": 2872,
+      "scripts": [
+        {
+          "purpose": "spend",
+          "index": 0,
+          "mem": "221210",
+          "steps": "77711464"
+        }
+      ],
+      "evidence": null
+    }
+  ]
+}

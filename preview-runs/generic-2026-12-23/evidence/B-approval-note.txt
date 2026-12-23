@@ -1,0 +1,4 @@
+APPROVAL NOTE for purchase request PR-2026-0042 (test data)
+Date: 2026-12-23
+Decision: approved by approver (Eternl account 2)
+Budget line: lab equipment 2026, remaining after this order 21,200,000 VND

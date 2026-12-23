@@ -1,3 +1,4 @@
+import { transitions } from "../domain/process";
 import type { EvidenceManifest, TaskId } from "../domain/types";
 import { canonicalizeManifest, sha256, verifyEvidence } from "./hash";
 import { EvidenceStoreUnavailableError, type EvidenceStore } from "./store";
@@ -65,6 +66,10 @@ export async function verifyStoredEvidence(input: {
     }
     if (expected && (manifest.processInstanceId !== expected.instanceId || manifest.stepNumber !== expected.step || manifest.taskId !== expected.taskId)) {
       return fail("binding_mismatch", `The manifest is bound to ${manifest.taskId} step ${manifest.stepNumber}, not this history record.`, { manifestHash, manifest });
+    }
+    const taskRole = transitions.find((transition) => transition.taskId === manifest.taskId)?.role;
+    if (manifest.submittedBy !== taskRole) {
+      return fail("binding_mismatch", `The manifest names ${manifest.submittedBy} as submitter, but ${manifest.taskId} is a task of the ${taskRole ?? "unknown"} role.`, { manifestHash, manifest });
     }
 
     const file = await store.getFile(manifest.fileHash);

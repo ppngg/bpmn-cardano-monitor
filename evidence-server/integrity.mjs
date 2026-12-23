@@ -9,9 +9,11 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { buildSync } from "./chain-sync.mjs";
 import { canonicalizeManifest } from "./manifest.mjs";
+import definition from "../src/domain/transitions.json" with { type: "json" };
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const readOrNull = (path) => readFile(path).catch(() => null);
+const TASK_ROLE = new Map(definition.transitions.map((transition) => [transition.taskId, transition.role]));
 
 export const RESULT_TEXT = {
   verified: "Verified",
@@ -19,7 +21,7 @@ export const RESULT_TEXT = {
   manifest_missing: "Manifest missing",
   manifest_mismatch: "Manifest altered",
   manifest_invalid: "Manifest invalid",
-  binding_mismatch: "Manifest bound to another step",
+  binding_mismatch: "Manifest bound to another step or role",
   file_missing: "File missing",
   file_mismatch: "File altered",
   error: "Check failed",
@@ -53,6 +55,9 @@ export async function checkCommitment({ db, dataDir, network, policyId, instance
   }
   if (manifest.processInstanceId !== instanceId || manifest.stepNumber !== transition.step || manifest.taskId !== transition.taskId) {
     return result("binding_mismatch", `The manifest is bound to ${manifest.taskId} step ${manifest.stepNumber}.`, { manifestHash });
+  }
+  if (manifest.submittedBy !== TASK_ROLE.get(manifest.taskId)) {
+    return result("binding_mismatch", `The manifest names ${manifest.submittedBy} as submitter, but ${manifest.taskId} is a task of the ${TASK_ROLE.get(manifest.taskId) ?? "unknown"} role.`, { manifestHash });
   }
   const file = await readOrNull(join(dataDir, "blobs", manifest.fileHash));
   if (!file) return result("file_missing", `${manifest.fileName} (${manifest.fileHash.slice(0, 12)}…) is not in the evidence folder.`, { manifestHash, fileName: manifest.fileName });

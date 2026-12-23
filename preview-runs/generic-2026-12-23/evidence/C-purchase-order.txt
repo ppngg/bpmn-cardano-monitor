@@ -1,0 +1,7 @@
+PURCHASE ORDER PO-2026-0117 (test data)
+Date: 2026-12-23
+Issued by: buyer (Eternl account 3)
+For purchase request: PR-2026-0042
+Supplier: example supplier
+Items: 2 x USB-C docking station DS-200, unit price 2,350,000 VND
+Total: 4,700,000 VND, delivery within 5 working days

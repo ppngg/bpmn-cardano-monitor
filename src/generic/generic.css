@@ -1,0 +1,11 @@
+/* Generic validator page: same plain look as the main app. */
+.g-body { padding: 10px 12px; }
+.g-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+.g-role { min-width: 90px; }
+.g-status { border: 1px solid #ccc; padding: 6px 10px; background: #fafafa; }
+.g-error { border-color: #b33; color: #b33; }
+.g-table { border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+.g-table th, .g-table td { border: 1px solid #ddd; padding: 3px 6px; text-align: left; vertical-align: top; }
+.g-task { border-top: 1px solid #eee; padding: 6px 0; }
+.g-task:first-child { border-top: 0; }
+.g-prepared { border: 1px dashed #aaa; padding: 6px 10px; margin-top: 6px; }

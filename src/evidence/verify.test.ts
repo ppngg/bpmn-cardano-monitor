@@ -48,4 +48,14 @@ describe("verifyStoredEvidence", () => {
     const check = await verifyStoredEvidence({ store, onChainHash: manifestHash, onChainSource: "test", expected: { ...expected, step: 3 } });
     expect(check.status).toBe("binding_mismatch");
   });
+
+  it("rejects evidence whose manifest names the wrong role for the task", async () => {
+    const store = new MemoryEvidenceStore();
+    const file = new File(["signed proposal v1"], "proposal.txt", { type: "text/plain" });
+    const evidence = await createEvidenceManifest({ file, processInstanceId: "PROC-1", stepNumber: 1, taskId: "submit_document", submittedBy: "manager", createdAt: "2026-12-17T00:00:00.000Z" });
+    await store.putEvidence({ file, ...evidence });
+    const check = await verifyStoredEvidence({ store, onChainHash: evidence.manifestHash, onChainSource: "test", expected });
+    expect(check.status).toBe("binding_mismatch");
+    expect(check.summary).toContain("applicant");
+  });
 });

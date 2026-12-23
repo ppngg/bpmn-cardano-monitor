@@ -1,0 +1,65 @@
+{
+  "modelId": "purchase-request-v1",
+  "modelFile": "models/examples/purchase-request-v1.bpmn",
+  "modelHash": "8016fe33b241b419242d410222e9974736d3d8f05571c10cc2a11993dd55d7e4",
+  "initialState": "draft",
+  "terminalStates": [
+    "rejected",
+    "closed"
+  ],
+  "states": [
+    "draft",
+    "submitted",
+    "approved",
+    "rejected",
+    "ordered",
+    "closed"
+  ],
+  "roles": [
+    "requester",
+    "approver",
+    "buyer"
+  ],
+  "transitions": [
+    {
+      "taskId": "submit_request",
+      "label": "Submit request",
+      "from": "draft",
+      "to": "submitted",
+      "role": "requester",
+      "evidenceRequired": true
+    },
+    {
+      "taskId": "approve_request",
+      "label": "Approve request",
+      "from": "submitted",
+      "to": "approved",
+      "role": "approver",
+      "evidenceRequired": true
+    },
+    {
+      "taskId": "reject_request",
+      "label": "Reject request",
+      "from": "submitted",
+      "to": "rejected",
+      "role": "approver",
+      "evidenceRequired": true
+    },
+    {
+      "taskId": "place_order",
+      "label": "Place order",
+      "from": "approved",
+      "to": "ordered",
+      "role": "buyer",
+      "evidenceRequired": true
+    },
+    {
+      "taskId": "confirm_delivery",
+      "label": "Confirm delivery",
+      "from": "ordered",
+      "to": "closed",
+      "role": "requester",
+      "evidenceRequired": false
+    }
+  ]
+}

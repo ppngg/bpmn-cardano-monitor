@@ -22,7 +22,8 @@
     "verify:sod": "node scripts/verify-preview-run.mjs --sod",
     "devkit:test": "vitest run src/chain/cardano.devkit.test.ts",
     "devkit:attacks": "vitest run src/chain/cardano.attacks.devkit.test.ts",
-    "devkit:generic": "vitest run evidence-server/generic-validator.devkit.test.mjs"
+    "devkit:generic": "vitest run evidence-server/generic-validator.devkit.test.mjs",
+    "verify:generic": "vitest run evidence-server/generic-preview.verify.test.mjs"
   },
   "dependencies": {
     "@meshsdk/common": "^2.0.1",

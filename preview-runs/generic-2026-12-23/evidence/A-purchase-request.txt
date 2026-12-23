@@ -1,0 +1,6 @@
+PURCHASE REQUEST PR-2026-0042 (test data for the generic-validator Preview run)
+Date: 2026-12-23
+Requested by: requester (Eternl account 1)
+Item: 2 x USB-C docking station, model DS-200
+Estimated cost: 4,800,000 VND
+Reason: replacement for faulty docks in lab B2

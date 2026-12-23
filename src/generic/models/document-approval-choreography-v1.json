@@ -1,0 +1,73 @@
+{
+  "modelId": "document-approval-choreography-v1",
+  "modelFile": "models/document-approval-choreography-v1.bpmn",
+  "modelHash": "3b1c69d0fdce6c90585c5b4b0606612c50d56f678285eed538dbcb3f813952df",
+  "initialState": "draft",
+  "terminalStates": [
+    "archived"
+  ],
+  "states": [
+    "draft",
+    "submitted",
+    "under_review",
+    "revision_requested",
+    "approved",
+    "archived"
+  ],
+  "roles": [
+    "applicant",
+    "reviewer",
+    "manager",
+    "archivist"
+  ],
+  "transitions": [
+    {
+      "taskId": "submit_document",
+      "label": "Submit document",
+      "from": "draft",
+      "to": "submitted",
+      "role": "applicant",
+      "evidenceRequired": true
+    },
+    {
+      "taskId": "start_review",
+      "label": "Start review",
+      "from": "submitted",
+      "to": "under_review",
+      "role": "reviewer",
+      "evidenceRequired": false
+    },
+    {
+      "taskId": "request_revision",
+      "label": "Request revision",
+      "from": "under_review",
+      "to": "revision_requested",
+      "role": "reviewer",
+      "evidenceRequired": true
+    },
+    {
+      "taskId": "resubmit_document",
+      "label": "Resubmit document",
+      "from": "revision_requested",
+      "to": "submitted",
+      "role": "applicant",
+      "evidenceRequired": true
+    },
+    {
+      "taskId": "approve_document",
+      "label": "Approve document",
+      "from": "under_review",
+      "to": "approved",
+      "role": "manager",
+      "evidenceRequired": true
+    },
+    {
+      "taskId": "archive_document",
+      "label": "Archive document",
+      "from": "approved",
+      "to": "archived",
+      "role": "archivist",
+      "evidenceRequired": false
+    }
+  ]
+}

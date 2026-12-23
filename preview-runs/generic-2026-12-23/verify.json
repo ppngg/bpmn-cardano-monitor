@@ -1,0 +1,321 @@
+{
+  "checkedAt": "2026-12-23T12:21:46.965Z",
+  "policyId": "d92ca29c8d763aa64590c1c13591164316b9901963e626b21c04180a",
+  "modelFile": "models/examples/purchase-request-v1.bpmn",
+  "modelHash": "8016fe33b241b419242d410222e9974736d3d8f05571c10cc2a11993dd55d7e4",
+  "scriptAddress": "addr_test1wrvjeg5u34mr4fj9jrquzdv3zep3dwvsr937vf4jrszpszsg4h8zz",
+  "seed": {
+    "txHash": "b5729ce8b5ebe79604477d680432dbd3adbfa0a025ab1aa32f022155de9edf40",
+    "outputIndex": 1
+  },
+  "participants": [
+    "f3b54a477400bed0db2e71c22f4a45bd34434a59b82af1f5be7c446e",
+    "2e94cb81fcd260e14c514045e1759f97ab9d08e53075860c33d80001",
+    "2bf29cf0f87f4801a699663f085f02d1ce9e3df4fa35aec2173b8a55"
+  ],
+  "rows": [
+    {
+      "step": 0,
+      "task": "Start process (mint thread token)",
+      "state": "draft",
+      "role": "",
+      "tx": "cc956469f7f92733ef44358be50efb98e0bb6ee56e1102bce540fcfe10eb5963",
+      "fee": 296120,
+      "evidence": "",
+      "time": 1798024594
+    },
+    {
+      "step": 1,
+      "task": "Submit request",
+      "state": "submitted",
+      "role": "requester",
+      "tx": "a2fe74be04d620411ed8ae7d7d725aff6cff6aa735c14b8288534c5fa65eafab",
+      "fee": 306552,
+      "evidence": "fe376feb7a3c0c6475e44344eff0c1048032b555a5b9183a97dcc54bf12979c4",
+      "time": 1798025853
+    },
+    {
+      "step": 2,
+      "task": "Approve request",
+      "state": "approved",
+      "role": "approver",
+      "tx": "07e55a0bf1182753652831ec7315adc564871fae81d61ac95cc21415bfce1e0c",
+      "fee": 306771,
+      "evidence": "9f895426a2747cb350d7e2d58c74011bf0cac81f7c6a9a1fae91398f4262be9b",
+      "time": 1798027879
+    },
+    {
+      "step": 3,
+      "task": "Place order",
+      "state": "ordered",
+      "role": "buyer",
+      "tx": "5583d471ef0bc346cb3aef7cf1d02df865695284929599b5c61bdced94bb6b94",
+      "fee": 307607,
+      "evidence": "0bbd54f93cf3aba72c6327613ca72f496e4135a529bf0e314087cbab206ab147",
+      "time": 1798028016
+    },
+    {
+      "step": 4,
+      "task": "Confirm delivery",
+      "state": "closed",
+      "role": "requester",
+      "tx": "a197745e74915c41452b073bf285da8e836a9ccbe4d1ae061099a7213ed5930a",
+      "fee": 304780,
+      "evidence": "",
+      "time": 1798028316
+    }
+  ],
+  "attempts": [
+    {
+      "policyId": "d92ca29c8d763aa64590c1c13591164316b9901963e626b21c04180a",
+      "state": "draft",
+      "step": 0,
+      "taskId": "submit_request",
+      "requiredRole": "requester",
+      "roleKey": "f3b54a477400bed0db2e71c22f4a45bd34434a59b82af1f5be7c446e",
+      "connectedKey": "0f33e200a2d11319791699464998e0694ca3db9d7deeb0a5aaac8c3b",
+      "bodyHash": "6e8a0ce5f30af4bcd888a9161a69df999a34934152b49fb9f12ce539fd7796a9",
+      "evaluator": "rejected: script evaluation failed (validator returned false)",
+      "node": "rejected: ValidationTagMismatch (IsValid True): the PlutusV3 validator failed (phase 2)",
+      "outcome": "Rejected by validator (phase 2)",
+      "attemptedAt": "2026-12-23T11:16:56.285Z",
+      "evaluatorRaw": "Koios ogmios failed (400): {\"jsonrpc\":\"2.0\",\"method\":\"evaluateTransaction\",\"error\":{\"code\":3010,\"message\":\"Some scripts of the transactions terminated with error(s).\",\"data\":[{\"validator\":{\"index\":0,\"purpose\":\"spend\"},\"error\":{\"code\":3012,\"message\":\"Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.\",\"data\":{\"validationError\":\"An error has occurred:\\nThe machine terminated because of an error, either from a built-in function or from an explicit use of 'error'.\\nCaused by: (error)\",\"traces\":[]}}}]},\"id\":null}",
+      "nodeRaw": "The Preview node rejected the transaction (400): {\"contents\":{\"contents\":{\"contents\":{\"era\":\"ShelleyBasedEraConway\",\"error\":[\"ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure \\\"\\\\nThe PlutusV3 script failed:\\\\nBase64-encoded script bytes:\\\\n\\\\\\\"WQivAQEAMzIiKYAKuiq6GroKq5+queqrnauam64ANIiIiIlmADMAEwBDdUATIwCDAJMAkwCTAJMAkAGRgEGASYBJgEgAzcOkABIwCDAJABkRkZGYAIAIAhEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1ZgFgBQBUAlEzAEAEMA8ANAJG64wCQATAMABQCgpet72xgkYBBgEmASADIjIzABABADIlmACADFL1wRMyJZgAmAKAFEzAMACMwBABAAYmYAgAgAKAQMAsAEwDAAUAlIwCDAJMAkwCTAJABm4dIAJIiIiIiKYAJgJAFTARAKkSzABMAkwDzdUAFEyMjIyMjKYAJuuMBkAGbrjAZAGm64wGQBZuuMBkASbrTAZADSIiJZgAmA+ANEyMwAQATdYYD4BBEswAQAYB0TIzADADMCIAI3XGBAACgPIsgOBgMgAmAwACYC4AJgLAAmAqACYCBuqACiyAckRGRmRGYAQAQAJEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1pgLABQBUBREzAEAEMBoANAUG64wFAATAXABQFRmASAIAGKQACRERkZkSzABMA4AKJkswATAPMBU3VABRWYAJgLG6oAKJkswATAbABiZLMAEzcebrjAXABAViswATALN1pgMAAxWYAJkZgAgAm6wwHDAZN1QBREswAQAYpQiswATN15gOmA0bqjAdABAiilGJmAEAEYDwAKAwQG0TJZgAmA6ADEyMlmACYBxgNG6oAGKzABM3Hm64wHjAbN1QAIA0TJZgAmbh0gBDAbN1QAMTIzANABFZgAmbjzdcYCZgOm6oAE3XGAqYDpuqAjiswATAWN1pgLmA6bqgAYrMAEzcOkCAbjTdcYEBgOm6oAGKzABM3Hm64wFTAdN1QAJuuMCAwHTdUBHFZgAmRmRLMAEzcOYAQAJutMBYwIDdUBNEyMwAQAQAiJZgAgAxSjFZgAmbh0gODcabrjAlABiZgBABGBMADFKCBAQI0UoIDwwAQATdYYCRgPG6oAIiWYAIAMUgAImbgEgAjMAIAIwIwAUCBEzcekQEAN1xgMGA6bqgAYpQQG0UoIDaKUEBtFKCA2ilBAbGA+YDhuqABiyA0MBEwGzdUAFFkBlFkBkYDpgNG6owHTAaN1QAJgOAAxZAaGYBpusMA4wGDdUASR"
+    },
+    {
+      "policyId": "d92ca29c8d763aa64590c1c13591164316b9901963e626b21c04180a",
+      "state": "submitted",
+      "step": 1,
+      "taskId": "reject_request",
+      "requiredRole": "approver",
+      "roleKey": "2e94cb81fcd260e14c514045e1759f97ab9d08e53075860c33d80001",
+      "connectedKey": "f3b54a477400bed0db2e71c22f4a45bd34434a59b82af1f5be7c446e",
+      "bodyHash": "616527f83eafba6a7d632f98099908418f084e0a5d541524ec79ba64937a4c63",
+      "evaluator": "rejected: script evaluation failed (validator returned false)",
+      "node": "rejected: ValidationTagMismatch (IsValid True): the PlutusV3 validator failed (phase 2)",
+      "outcome": "Rejected by validator (phase 2)",
+      "attemptedAt": "2026-12-23T11:37:58.072Z",
+      "evaluatorRaw": "Koios ogmios failed (400): {\"jsonrpc\":\"2.0\",\"method\":\"evaluateTransaction\",\"error\":{\"code\":3010,\"message\":\"Some scripts of the transactions terminated with error(s).\",\"data\":[{\"validator\":{\"index\":0,\"purpose\":\"spend\"},\"error\":{\"code\":3012,\"message\":\"Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.\",\"data\":{\"validationError\":\"An error has occurred:\\nThe machine terminated because of an error, either from a built-in function or from an explicit use of 'error'.\\nCaused by: (error)\",\"traces\":[]}}}]},\"id\":null}",
+      "nodeRaw": "The Preview node rejected the transaction (400): {\"contents\":{\"contents\":{\"contents\":{\"era\":\"ShelleyBasedEraConway\",\"error\":[\"ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid True) (FailedUnexpectedly (PlutusFailure \\\"\\\\nThe PlutusV3 script failed:\\\\nBase64-encoded script bytes:\\\\n\\\\\\\"WQivAQEAMzIiKYAKuiq6GroKq5+queqrnauam64ANIiIiIlmADMAEwBDdUATIwCDAJMAkwCTAJMAkAGRgEGASYBJgEgAzcOkABIwCDAJABkRkZGYAIAIAhEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1ZgFgBQBUAlEzAEAEMA8ANAJG64wCQATAMABQCgpet72xgkYBBgEmASADIjIzABABADIlmACADFL1wRMyJZgAmAKAFEzAMACMwBABAAYmYAgAgAKAQMAsAEwDAAUAlIwCDAJMAkwCTAJABm4dIAJIiIiIiKYAJgJAFTARAKkSzABMAkwDzdUAFEyMjIyMjKYAJuuMBkAGbrjAZAGm64wGQBZuuMBkASbrTAZADSIiJZgAmA+ANEyMwAQATdYYD4BBEswAQAYB0TIzADADMCIAI3XGBAACgPIsgOBgMgAmAwACYC4AJgLAAmAqACYCBuqACiyAckRGRmRGYAQAQAJEswAQAYAcTIyWYAJm5EAYAGKzABM3HgDAAxN1pgLABQBUBREzAEAEMBoANAUG64wFAATAXABQFRmASAIAGKQACRERkZkSzABMA4AKJkswATAPMBU3VABRWYAJgLG6oAKJkswATAbABiZLMAEzcebrjAXABAViswATALN1pgMAAxWYAJkZgAgAm6wwHDAZN1QBREswAQAYpQiswATN15gOmA0bqjAdABAiilGJmAEAEYDwAKAwQG0TJZgAmA6ADEyMlmACYBxgNG6oAGKzABM3Hm64wHjAbN1QAIA0TJZgAmbh0gBDAbN1QAMTIzANABFZgAmbjzdcYCZgOm6oAE3XGAqYDpuqAjiswATAWN1pgLmA6bqgAYrMAEzcOkCAbjTdcYEBgOm6oAGKzABM3Hm64wFTAdN1QAJuuMCAwHTdUBHFZgAmRmRLMAEzcOYAQAJutMBYwIDdUBNEyMwAQAQAiJZgAgAxSjFZgAmbh0gODcabrjAlABiZgBABGBMADFKCBAQI0UoIDwwAQATdYYCRgPG6oAIiWYAIAMUgAImbgEgAjMAIAIwIwAUCBEzcekQEAN1xgMGA6bqgAYpQQG0UoIDaKUEBtFKCA2ilBAbGA+YDhuqABiyA0MBEwGzdUAFFkBlFkBkYDpgNG6owHTAaN1QAJgOAAxZAaGYBpusMA4wGDdUASR"
+    }
+  ],
+  "feesLovelace": 1521830,
+  "checks": [
+    {
+      "ok": true,
+      "text": "models/examples/purchase-request-v1.bpmn compiles without problems"
+    },
+    {
+      "ok": true,
+      "text": "model hash 8016fe33b241b419… = SHA-256 of models/examples/purchase-request-v1.bpmn"
+    },
+    {
+      "ok": true,
+      "text": "the page's compiled model equals a fresh compile of the BPMN file"
+    },
+    {
+      "ok": true,
+      "text": "5 transactions hold the thread token, all in blocks"
+    },
+    {
+      "ok": true,
+      "text": "policy ID d92ca29c8d763aa6… = hash of generic_process applied to (seed b5729ce8b5…#1, \"PROCESS\", compiled model)"
+    },
+    {
+      "ok": true,
+      "text": "cc956469f7…: exactly one output holds the token"
+    },
+    {
+      "ok": true,
+      "text": "cc956469f7…: the token stays at the instance's script address"
+    },
+    {
+      "ok": true,
+      "text": "a2fe74be04…: exactly one output holds the token"
+    },
+    {
+      "ok": true,
+      "text": "a2fe74be04…: the token stays at the instance's script address"
+    },
+    {
+      "ok": true,
+      "text": "07e55a0bf1…: exactly one output holds the token"
+    },
+    {
+      "ok": true,
+      "text": "07e55a0bf1…: the token stays at the instance's script address"
+    },
+    {
+      "ok": true,
+      "text": "5583d471ef…: exactly one output holds the token"
+    },
+    {
+      "ok": true,
+      "text": "5583d471ef…: the token stays at the instance's script address"
+    },
+    {
+      "ok": true,
+      "text": "a197745e74…: exactly one output holds the token"
+    },
+    {
+      "ok": true,
+      "text": "a197745e74…: the token stays at the instance's script address"
+    },
+    {
+      "ok": true,
+      "text": "step 0: state draft, model hash committed, no evidence"
+    },
+    {
+      "ok": true,
+      "text": "3 participants, all different keys (one per role)"
+    },
+    {
+      "ok": true,
+      "text": "the creation transaction spends the seed UTxO (one-shot policy)"
+    },
+    {
+      "ok": true,
+      "text": "step 1: step counter +1"
+    },
+    {
+      "ok": true,
+      "text": "step 1: draft → submitted is a transition of the model (submit_request)"
+    },
+    {
+      "ok": true,
+      "text": "step 1: instance ID, model hash and participants unchanged"
+    },
+    {
+      "ok": true,
+      "text": "step 1: evidence committed"
+    },
+    {
+      "ok": true,
+      "text": "step 1: required signer = requester key f3b54a4774…"
+    },
+    {
+      "ok": true,
+      "text": "step 1: signed by the requester key"
+    },
+    {
+      "ok": true,
+      "text": "step 1: run-log manifest hashes to the on-chain commitment fe376feb7a…"
+    },
+    {
+      "ok": true,
+      "text": "step 1: manifest names this instance, step, task and role"
+    },
+    {
+      "ok": true,
+      "text": "step 1: evidence file 1-applicant-submit-document.pdf present and its SHA-256 matches the manifest"
+    },
+    {
+      "ok": true,
+      "text": "step 2: step counter +1"
+    },
+    {
+      "ok": true,
+      "text": "step 2: submitted → approved is a transition of the model (approve_request)"
+    },
+    {
+      "ok": true,
+      "text": "step 2: instance ID, model hash and participants unchanged"
+    },
+    {
+      "ok": true,
+      "text": "step 2: evidence committed"
+    },
+    {
+      "ok": true,
+      "text": "step 2: required signer = approver key 2e94cb81fc…"
+    },
+    {
+      "ok": true,
+      "text": "step 2: signed by the approver key"
+    },
+    {
+      "ok": true,
+      "text": "step 2: run-log manifest hashes to the on-chain commitment 9f895426a2…"
+    },
+    {
+      "ok": true,
+      "text": "step 2: manifest names this instance, step, task and role"
+    },
+    {
+      "ok": true,
+      "text": "step 2: evidence file 4-manager-approve-document.pdf present and its SHA-256 matches the manifest"
+    },
+    {
+      "ok": true,
+      "text": "step 3: step counter +1"
+    },
+    {
+      "ok": true,
+      "text": "step 3: approved → ordered is a transition of the model (place_order)"
+    },
+    {
+      "ok": true,
+      "text": "step 3: instance ID, model hash and participants unchanged"
+    },
+    {
+      "ok": true,
+      "text": "step 3: evidence committed"
+    },
+    {
+      "ok": true,
+      "text": "step 3: required signer = buyer key 2bf29cf0f8…"
+    },
+    {
+      "ok": true,
+      "text": "step 3: signed by the buyer key"
+    },
+    {
+      "ok": true,
+      "text": "step 3: run-log manifest hashes to the on-chain commitment 0bbd54f93c…"
+    },
+    {
+      "ok": true,
+      "text": "step 3: manifest names this instance, step, task and role"
+    },
+    {
+      "ok": true,
+      "text": "step 3: evidence file 4-manager-approve-document.pdf present and its SHA-256 matches the manifest"
+    },
+    {
+      "ok": true,
+      "text": "step 4: step counter +1"
+    },
+    {
+      "ok": true,
+      "text": "step 4: ordered → closed is a transition of the model (confirm_delivery)"
+    },
+    {
+      "ok": true,
+      "text": "step 4: instance ID, model hash and participants unchanged"
+    },
+    {
+      "ok": true,
+      "text": "step 4: evidence not required, none committed"
+    },
+    {
+      "ok": true,
+      "text": "step 4: required signer = requester key f3b54a4774…"
+    },
+    {
+      "ok": true,
+      "text": "step 4: signed by the requester key"
+    },
+    {
+      "ok": true,
+      "text": "the instance ends in terminal state closed"
+    },
+    {
+      "ok": true,
+      "text": "wrong wallet 1: submit_request in state draft signed by 0f33e200a2… instead of the requester f3b54a4774…: Rejected by validator (phase 2), not on chain"
+    },
+    {
+      "ok": true,
+      "text": "wrong wallet 2: reject_request in state submitted signed by f3b54a4774… instead of the approver 2e94cb81fc…: Rejected by validator (phase 2), not on chain"
+    }
+  ]
+}

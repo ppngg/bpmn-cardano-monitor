@@ -7,7 +7,7 @@ import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDatabase } from "./db.mjs";
 import { createYaciClient, syncProcess } from "./chain-sync.mjs";
-import { checkProcess, integrityReportMarkdown } from "./integrity.mjs";
+import { checkCommitment, checkProcess, integrityReportMarkdown } from "./integrity.mjs";
 import { canonicalizeManifest } from "./manifest.mjs";
 import { importManifestsFromDisk } from "./server.mjs";
 import { runTamperExperiment, tamperReportMarkdown } from "./tamper-experiment.mjs";
@@ -39,7 +39,7 @@ async function seedEvidence(dir, { sameFile = false } = {}) {
   await mkdir(join(dir, "manifests"), { recursive: true });
   for (const [step, [taskId, fileName, content]] of Object.entries(files)) {
     const manifest = { schemaVersion: 1, processInstanceId: INSTANCE, stepNumber: Number(step), taskId, fileName, mediaType: "text/plain",
-      fileSize: Buffer.byteLength(content), fileHash: sha(content), createdAt: "2026-12-17T18:00:00.000Z", submittedBy: "applicant" };
+      fileSize: Buffer.byteLength(content), fileHash: sha(content), createdAt: "2026-12-17T18:00:00.000Z", submittedBy: taskId === "request_revision" ? "reviewer" : "applicant" };
     const bytes = canonicalizeManifest(manifest);
     hashes[step] = sha(bytes);
     await writeFile(join(dir, "blobs", manifest.fileHash), content);
@@ -54,6 +54,31 @@ function chainFor(hashes) {
     tx("b4".repeat(32), 14, "submitted", 4, hashes[4])];
   return { assetTxs: async () => chain.map((t) => ({ tx_hash: t.tx_hash })), txInfo: async (h) => chain.filter((t) => h.includes(t.tx_hash)) };
 }
+
+describe("role binding", () => {
+  it("rejects a manifest that names another role than the task's", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "integrity-role-"));
+    try {
+      const content = "review notes";
+      const manifest = { schemaVersion: 1, processInstanceId: INSTANCE, stepNumber: 3, taskId: "request_revision", fileName: "notes.txt", mediaType: "text/plain",
+        fileSize: Buffer.byteLength(content), fileHash: sha(content), createdAt: "2026-12-17T18:00:00.000Z", submittedBy: "applicant" };
+      const bytes = canonicalizeManifest(manifest);
+      const hash = sha(bytes);
+      await mkdir(join(dir, "blobs"), { recursive: true });
+      await mkdir(join(dir, "manifests"), { recursive: true });
+      await writeFile(join(dir, "blobs", manifest.fileHash), content);
+      await writeFile(join(dir, "manifests", hash), bytes);
+      const transition = { step: 3, taskId: "request_revision", txHash: "b3".repeat(32), evidenceHash: hash };
+      const db = { getManifestBytes: async () => Buffer.from(bytes) };
+      const result = await checkCommitment({ db, dataDir: dir, network: "devkit", policyId: POLICY, instanceId: INSTANCE, transition,
+        stored: { txHash: transition.txHash, evidenceHash: hash } });
+      expect(result.status).toBe("binding_mismatch");
+      expect(result.detail).toContain("reviewer");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("Yaci Store source", () => {
   afterEach(() => vi.unstubAllGlobals());

@@ -1,6 +1,6 @@
 import type { UTxO } from "@meshsdk/common";
-import { transitions } from "../domain/process";
-import type { EvidenceManifest, ExecutionRecord, ProcessInstance } from "../domain/types";
+import { CANCEL, isEndState, transitionsOf } from "../domain/process";
+import type { Actor, EvidenceManifest, ExecutionRecord, ProcessInstance } from "../domain/types";
 import { PROCESS_MODEL_ID } from "../domain/process";
 import { decodeProcessDatum, type ChainProcessDatum } from "./contract";
 import { koiosTxOutputToMesh, type KoiosTxInfo, type KoiosTxOutput } from "./koios";
@@ -33,10 +33,16 @@ function sameRoles(a: ChainProcessDatum, b: ChainProcessDatum): boolean {
     && a.roles.manager === b.roles.manager && a.roles.archivist === b.roles.archivist;
 }
 
+const actorKey = (datum: ChainProcessDatum, role: Actor) =>
+  (role === "depositor" ? datum.depositor ?? undefined : datum.roles[role]);
+
 /**
  * Rebuilds the execution history of one process from the transactions that moved its
  * thread token. Each transaction leaves exactly one token-bearing output whose inline
- * datum is the process state after that step; consecutive datums give the transition.
+ * datum is the process state after that step; consecutive datums give the transition. The one
+ * exception is closing or cancelling: that transaction burns the token, so it spends the last state
+ * and leaves no output holding it. The validator allows closing only in an end state and cancelling
+ * only before one, so the state tells which of the two it was.
  * The validator is the authority, so anything odd here is reported, not repaired.
  */
 export function rebuildHistory(
@@ -47,10 +53,12 @@ export function rebuildHistory(
 ): ChainHistory {
   const warnings: string[] = [];
   const steps: StateStep[] = [];
+  const withoutToken: KoiosTxInfo[] = [];
 
   for (const tx of txs) {
     if (tx.block_height == null) continue; // not yet in a block; ignore until confirmed
     const outputs = (tx.outputs ?? []).filter((output) => holdsToken(output, policyId, assetNameHex));
+    if (!outputs.length) { withoutToken.push(tx); continue; }
     if (outputs.length !== 1) {
       warnings.push(`Transaction ${tx.tx_hash.slice(0, 12)}… has ${outputs.length} outputs holding the process token; skipped.`);
       continue;
@@ -81,17 +89,19 @@ export function rebuildHistory(
     if (previous) {
       if (current.datum.step === previous.datum.step) warnings.push(`Two transactions claim step ${current.datum.step}; this can mean a rollback or provider lag.`);
       else if (current.datum.step !== previous.datum.step + 1) warnings.push(`Steps ${previous.datum.step + 1}–${current.datum.step - 1} are missing from the provider response.`);
-      if (current.datum.instanceId !== previous.datum.instanceId || !sameRoles(current.datum, previous.datum)) {
-        warnings.push(`Step ${current.datum.step} changed the instance id or role keys, which the validator should forbid.`);
+      if (current.datum.instanceId !== previous.datum.instanceId || !sameRoles(current.datum, previous.datum)
+        || current.datum.depositor !== previous.datum.depositor) {
+        warnings.push(`Step ${current.datum.step} changed the instance id, role keys or depositor, which the validator should forbid.`);
       }
     }
     const transition = previous
-      ? transitions.find((item) => item.from === previous.datum.state && item.to === current.datum.state)
+      ? transitionsOf(current.datum.contractVersion).find((item) => item.from === previous.datum.state && item.to === current.datum.state)
       : undefined;
     if (previous && !transition) {
       warnings.push(`Step ${current.datum.step} moves ${previous.datum.state} → ${current.datum.state}, which is not in the process model.`);
     }
-    const role = transition?.role ?? "applicant";
+    // The first contract version did not record who paid the deposit; there the applicant creates.
+    const role: Actor = transition?.role ?? (current.datum.depositor ? "depositor" : "applicant");
     records.push({
       txHash: current.tx.tx_hash,
       instanceId: current.datum.instanceId,
@@ -106,12 +116,28 @@ export function rebuildHistory(
       submittedAt: at,
       confirmedAt: at,
       status: "confirmed",
-      actorKeyHash: current.datum.roles[role],
+      actorKeyHash: actorKey(current.datum, role),
+      signers: transition?.signers ?? [role],
       blockHeight: current.tx.block_height ?? null,
     });
   });
 
   const latest = steps[steps.length - 1];
+  const closing = withoutToken.find((tx) => (tx.inputs ?? []).some((input) =>
+    input.tx_hash === latest.tx.tx_hash && input.tx_index === latest.output.tx_index));
+  for (const tx of withoutToken) {
+    if (tx !== closing) warnings.push(`Transaction ${tx.tx_hash.slice(0, 12)}… has no output holding the process token and does not spend its last state; skipped.`);
+  }
+  if (closing) {
+    const at = blockTimeIso(closing);
+    const cancelled = !isEndState(latest.datum.state);
+    records.push({
+      txHash: closing.tx_hash, instanceId: latest.datum.instanceId, step: latest.datum.step + 1,
+      taskId: cancelled ? CANCEL.taskId : "close_process", taskLabel: cancelled ? CANCEL.label : "Close process", fromState: latest.datum.state, toState: latest.datum.state,
+      role: "depositor", evidenceManifestHash: null, evidenceManifest: null, submittedAt: at, confirmedAt: at, status: "confirmed",
+      actorKeyHash: latest.datum.depositor ?? undefined, signers: cancelled ? [...CANCEL.signers] : ["depositor"], blockHeight: closing.block_height ?? null,
+    });
+  }
   return {
     datum: latest.datum,
     records,
@@ -123,7 +149,8 @@ export function rebuildHistory(
       currentState: latest.datum.state,
       step: latest.datum.step,
       latestEvidenceHash: latest.datum.latestEvidenceHash || null,
-      latestTxHash: latest.tx.tx_hash,
+      latestTxHash: closing?.tx_hash ?? latest.tx.tx_hash,
+      closedTxHash: closing?.tx_hash ?? null,
     },
   };
 }

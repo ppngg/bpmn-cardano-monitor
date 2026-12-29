@@ -9,6 +9,8 @@
 //   GET  /blobs/<sha256>
 //   PUT  /manifests/<sha256>            exact canonical manifest JSON (the on-chain commitment preimage)
 //   GET  /manifests/<sha256>
+//   GET/PUT/DELETE /pending/<network>/<policyId>   half-signed transaction of a two-person task
+//   POST /timings                       times of one transaction, appended to timings.jsonl
 //   GET  /processes                     database only: processes known to the database
 //   GET  /processes/<policyId>          database only: process, model, transitions, evidence, last checks
 //   POST /processes/<policyId>/sync     database only: re-read the process from the chain
@@ -23,15 +25,18 @@
 
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { canonicalizeManifest, validateManifestText } from "./manifest.mjs";
+import { canonicalizeManifest, manifestFiles, validateManifestText } from "./manifest.mjs";
 
 const HASH = /^[0-9a-f]{64}$/;
 const POLICY = /^[0-9a-f]{56}$/;
 const CHECK_RESULTS = new Set(["verified", "manifest_mismatch", "manifest_invalid", "binding_mismatch", "file_mismatch",
-  "manifest_missing", "file_missing", "store_unavailable", "error"]);
+  "manifest_missing", "file_missing", "archive_record_mismatch", "store_unavailable", "error"]);
+const NETWORK = /^[a-z0-9-]{1,32}$/;
+const KEY = /^[0-9a-f]{56}$/;
+const MAX_TX_HEX = 32 * 1024; // the ledger allows 16 KiB per transaction
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
@@ -41,14 +46,36 @@ function httpError(status, message) {
   return Object.assign(new Error(message), { status });
 }
 
-/** Checks a manifest upload is a canonical v1 manifest whose file is already stored. */
+/** Checks a manifest upload is a canonical manifest whose files are all stored already. */
 async function parseManifest(bytes, dataDir) {
   let manifest;
   try { manifest = validateManifestText(bytes.toString("utf8")); } catch (error) { throw httpError(400, error.message); }
-  const size = await stat(join(dataDir, "blobs", manifest.fileHash)).then((info) => info.size, () => null);
-  if (size === null) throw httpError(409, "Upload the evidence file before its manifest.");
-  if (size !== manifest.fileSize) throw httpError(400, `Manifest says ${manifest.fileSize} bytes; the stored file has ${size}.`);
+  for (const file of manifestFiles(manifest)) {
+    const size = await stat(join(dataDir, "blobs", file.fileHash)).then((info) => info.size, () => null);
+    if (size === null) throw httpError(409, `Upload the evidence file ${file.fileName} before its manifest.`);
+    if (size !== file.fileSize) throw httpError(400, `Manifest says ${file.fileSize} bytes for ${file.fileName}; the stored file has ${size}.`);
+  }
   return manifest;
+}
+
+const isTime = (value) => typeof value === "string" && !Number.isNaN(Date.parse(value));
+
+/** Keeps the known fields of a half-signed transaction. The DApp checks its content before anyone signs. */
+function parsePending(body, network, processId) {
+  const { step, taskId, txHash, txCbor, firstSigner, evidenceManifestHash = null, signedAt } = body ?? {};
+  if (!Number.isInteger(step) || step < 1 || typeof taskId !== "string" || !/^[a-z_]{1,64}$/.test(taskId)) throw httpError(400, "The pending transaction needs a step and a task.");
+  if (!HASH.test(txHash ?? "") || !KEY.test(firstSigner ?? "") || !isTime(signedAt)) throw httpError(400, "The pending transaction needs a hash, its first signer and a time.");
+  if (typeof txCbor !== "string" || !/^([0-9a-f]{2})+$/.test(txCbor) || txCbor.length > MAX_TX_HEX) throw httpError(400, "txCbor must be the transaction as hex.");
+  if (evidenceManifestHash !== null && !HASH.test(evidenceManifestHash)) throw httpError(400, "evidenceManifestHash must be a SHA-256 hex digest.");
+  return { network, processId, step, taskId, txHash, txCbor, firstSigner, evidenceManifestHash, signedAt };
+}
+
+function parseTiming(body) {
+  const { network, processId = null, label, step, txHash, firstSignedAt, submittedAt, seenInBlockAt, visibleAt } = body ?? {};
+  if (!NETWORK.test(network ?? "") || (processId !== null && !POLICY.test(processId)) || !HASH.test(txHash ?? "")
+    || !Number.isInteger(step) || typeof label !== "string") throw httpError(400, "The timing record is incomplete.");
+  if (![submittedAt, seenInBlockAt, visibleAt].every(isTime) || (firstSignedAt !== undefined && !isTime(firstSignedAt))) throw httpError(400, "The timing record has an invalid time.");
+  return { network, processId, label: label.slice(0, 100), step, txHash, firstSignedAt, submittedAt, seenInBlockAt, visibleAt };
 }
 
 export function createEvidenceServer(options = {}) {
@@ -66,7 +93,7 @@ export function createEvidenceServer(options = {}) {
       response.setHeader("Access-Control-Allow-Origin", origin);
       response.setHeader("Vary", "Origin");
     }
-    response.setHeader("Access-Control-Allow-Methods", "GET, PUT, POST, OPTIONS");
+    response.setHeader("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, OPTIONS");
     response.setHeader("Access-Control-Allow-Headers", "Content-Type");
   }
 
@@ -113,7 +140,7 @@ export function createEvidenceServer(options = {}) {
     const parts = url.pathname.split("/").slice(1);
     const method = request.method;
     const network = url.searchParams.get("network") ?? defaultNetwork;
-    if (!/^[a-z0-9-]{1,32}$/.test(network)) throw httpError(400, "Unknown network.");
+    if (!NETWORK.test(network)) throw httpError(400, "Unknown network.");
 
     if (url.pathname === "/health") {
       let database = db ? "connected" : "disabled";
@@ -139,7 +166,7 @@ export function createEvidenceServer(options = {}) {
         if (kind === "manifests") {
           if (db) {
             const manifest = await parseManifest(bytes, dataDir);
-            await db.insertManifest({ manifestHash: hash, canonicalBytes: bytes, manifest, storageKey: `blobs/${manifest.fileHash}` });
+            await db.insertManifest({ manifestHash: hash, canonicalBytes: bytes, manifest });
           } else {
             try { JSON.parse(bytes.toString("utf8")); } catch { throw httpError(400, "Manifest is not valid JSON."); }
           }
@@ -150,6 +177,33 @@ export function createEvidenceServer(options = {}) {
         return;
       }
       send(response, 405, { error: "Method not allowed." });
+      return;
+    }
+
+    // Two-person tasks: the transaction with the first signature waits here, one per process.
+    if (parts[0] === "pending" && parts.length === 3 && NETWORK.test(parts[1]) && POLICY.test(parts[2])) {
+      const path = join(dataDir, "pending", `${parts[1]}-${parts[2]}.json`);
+      if (method === "GET") {
+        const bytes = await readFile(path).catch(() => null);
+        send(response, bytes ? 200 : 404, bytes ? JSON.parse(bytes.toString("utf8")) : { error: "No transaction is waiting for a second signature." });
+      } else if (method === "PUT") {
+        const pending = parsePending(await readJson(request), parts[1], parts[2]);
+        await mkdir(join(dataDir, "pending"), { recursive: true });
+        await writeFile(`${path}.tmp`, JSON.stringify(pending));
+        await rename(`${path}.tmp`, path);
+        send(response, 201, { txHash: pending.txHash });
+      } else if (method === "DELETE") {
+        await rm(path, { force: true });
+        send(response, 200, { deleted: true });
+      } else send(response, 405, { error: "Method not allowed." });
+      return;
+    }
+
+    if (url.pathname === "/timings" && method === "POST") {
+      const timing = parseTiming(await readJson(request));
+      await mkdir(dataDir, { recursive: true });
+      await appendFile(join(dataDir, "timings.jsonl"), `${JSON.stringify(timing)}\n`);
+      send(response, 201, { txHash: timing.txHash });
       return;
     }
 
@@ -224,7 +278,7 @@ export async function importManifestsFromDisk(db, dataDir) {
     if (sha256(bytes) !== name || await db.getManifestBytes(name)) continue;
     try {
       const manifest = await parseManifest(bytes, dataDir);
-      await db.insertManifest({ manifestHash: name, canonicalBytes: bytes, manifest, storageKey: `blobs/${manifest.fileHash}` });
+      await db.insertManifest({ manifestHash: name, canonicalBytes: bytes, manifest });
       imported++;
     } catch { /* not a usable manifest; leave it on disk */ }
   }
@@ -241,9 +295,8 @@ async function main() {
   let syncProcess = null;
   let checkProcess = null;
   if (process.env.DATABASE_URL) {
-    const [{ createDatabase }, chain, integrity, models, { default: definition }] = await Promise.all([
+    const [{ createDatabase }, chain, integrity, models] = await Promise.all([
       import("./db.mjs"), import("./chain-sync.mjs"), import("./integrity.mjs"), import("./bpmn-model.mjs"),
-      import("../src/domain/transitions.json", { with: { type: "json" } }),
     ]);
     db = createDatabase(process.env.DATABASE_URL);
     const applied = await db.migrate();
@@ -251,7 +304,7 @@ async function main() {
     const imported = await importManifestsFromDisk(db, dataDir);
     if (imported) console.log(`Imported ${imported} manifests from ${dataDir}`);
     for (const entry of await models.loadModels()) {
-      const problems = models.checkModel(entry.model, definition.transitions);
+      const problems = models.checkModel(entry.model, models.implementedTransitions(entry));
       await db.registerModel({ hash: entry.hash, modelId: entry.model.modelId, file: entry.file, bytes: entry.bytes, problems });
       console.log(`Model ${entry.file}: ${entry.hash}${problems.length ? ` (${problems.length} inconsistencies)` : ""}`);
     }

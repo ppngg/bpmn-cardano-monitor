@@ -1,6 +1,8 @@
 {
-  "modelId": "document-approval-v1",
-  "modelFile": "models/document-approval-v1.bpmn",
+  "modelId": "document-approval-choreography-v2",
+  "modelFile": "models/document-approval-choreography-v2.bpmn",
+  "initialState": "draft",
+  "terminalStates": ["archived", "rejected", "withdrawn"],
   "transitions": [
     {
       "taskId": "submit_document",
@@ -8,6 +10,7 @@
       "from": "draft",
       "to": "submitted",
       "role": "applicant",
+      "signers": ["applicant"],
       "evidenceRequired": true
     },
     {
@@ -16,6 +19,7 @@
       "from": "submitted",
       "to": "under_review",
       "role": "reviewer",
+      "signers": ["reviewer"],
       "evidenceRequired": false
     },
     {
@@ -24,6 +28,7 @@
       "from": "under_review",
       "to": "revision_requested",
       "role": "reviewer",
+      "signers": ["reviewer"],
       "evidenceRequired": true
     },
     {
@@ -32,6 +37,7 @@
       "from": "revision_requested",
       "to": "submitted",
       "role": "applicant",
+      "signers": ["applicant"],
       "evidenceRequired": true
     },
     {
@@ -39,7 +45,8 @@
       "label": "Approve document",
       "from": "under_review",
       "to": "approved",
-      "role": "manager",
+      "role": "reviewer",
+      "signers": ["reviewer", "manager"],
       "evidenceRequired": true
     },
     {
@@ -48,6 +55,25 @@
       "from": "approved",
       "to": "archived",
       "role": "archivist",
+      "signers": ["archivist", "manager"],
+      "evidenceRequired": true
+    },
+    {
+      "taskId": "reject_document",
+      "label": "Reject document",
+      "from": "under_review",
+      "to": "rejected",
+      "role": "reviewer",
+      "signers": ["reviewer", "manager"],
+      "evidenceRequired": true
+    },
+    {
+      "taskId": "withdraw_document",
+      "label": "Withdraw document",
+      "from": "revision_requested",
+      "to": "withdrawn",
+      "role": "applicant",
+      "signers": ["applicant"],
       "evidenceRequired": false
     }
   ]

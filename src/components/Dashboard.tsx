@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import { enabledTransitions, stateLabels, transitions } from "../domain/process";
+import { CANCEL, enabledTransitions, stateLabels, transitions } from "../domain/process";
 import type { ProcessState } from "../domain/types";
 import { DatabaseDisabledError, ProcessDatabaseApi, type DbProcess, type DbProcessSummary } from "../evidence/api";
 
@@ -10,11 +10,13 @@ const STATES = Object.keys(stateLabels) as ProcessState[];
 const POLICY = /^[0-9a-f]{56}$/;
 
 const stateLabel = (state: string) => stateLabels[state as ProcessState] ?? state;
-const taskLabel = (taskId: string) => taskId === "create_process" ? "Create process" : transitions.find((t) => t.taskId === taskId)?.label ?? taskId;
-/** The role(s) whose task is enabled in this state, or "—" for an end state. */
-function waitingFor(state: string) {
-  const next = enabledTransitions(state as ProcessState);
-  return next.length ? [...new Set(next.map((t) => t.role))].join(" or ") : "—";
+const taskLabel = (taskId: string) => taskId === "create_process" ? "Create process" : taskId === "close_process" ? "Close process" : taskId === CANCEL.taskId ? CANCEL.label : transitions.find((t) => t.taskId === taskId)?.label ?? taskId;
+/** The role(s) whose task is enabled in this state; at the end, the depositor until the process is closed. */
+function waitingFor(row: DbProcessSummary) {
+  if (row.status === "cancelled") return "—";
+  const next = enabledTransitions(row.currentState as ProcessState);
+  if (next.length) return [...new Set(next.map((t) => t.role))].join(" or ");
+  return row.status === "finished" && row.closable ? "depositor (close)" : "—";
 }
 function when(value: string | null) {
   return value ? new Date(value).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }) : "—";
@@ -36,14 +38,13 @@ type Load = { kind: "loading" } | { kind: "ready"; rows: DbProcessSummary[] } | 
  * projection, which is rebuilt from the chain ("Sync all from chain"); verifying evidence still
  * goes against the chain, through the server-side integrity check or the process view.
  */
-export function Dashboard({ network: initialNetwork, canOpen, onOpen }: {
+export function Dashboard({ network: initialNetwork, onOpen }: {
   network: string;
-  canOpen: (network: string) => boolean;
-  onOpen: (policyId: string) => void;
+  onOpen: (policyId: string, network: string) => void;
 }) {
   const [network, setNetwork] = useState(initialNetwork);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
-  const [filter, setFilter] = useState<"all" | "active" | "archived">("all");
+  const [filter, setFilter] = useState<"all" | "active" | "finished" | "closed" | "cancelled">("all");
   const [expanded, setExpanded] = useState<{ policyId: string; process: DbProcess | null; error?: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -80,7 +81,7 @@ export function Dashboard({ network: initialNetwork, canOpen, onOpen }: {
   const check = (policyId: string) => work(`check:${policyId}`, async () => {
     const report = await database.check(policyId, network);
     if (expanded?.policyId === policyId) setExpanded({ policyId, process: await database.getProcess(policyId, network) });
-    return `Integrity check of ${policyId.slice(0, 12)}…: ${report.verified} of ${report.commitments} commitment(s) verified${report.failed ? `, ${report.failed} failed` : ""}.`;
+    return `Integrity check of ${policyId.slice(0, 12)}…: ${report.verified} of ${report.commitments} commitment(s) verified${report.failed ? `, ${report.failed} failed` : ""}.${report.validator === "unknown" ? " Warning: this process does not use our validator." : ""}`;
   });
   async function toggle(policyId: string) {
     if (expanded?.policyId === policyId) { setExpanded(null); return; }
@@ -92,10 +93,11 @@ export function Dashboard({ network: initialNetwork, canOpen, onOpen }: {
   const rows = load.kind === "ready" ? load.rows : [];
   const shown = rows.filter((row) => filter === "all" || row.status === filter);
   const active = rows.filter((row) => row.status === "active").length;
+  const closed = rows.filter((row) => row.status === "closed").length;
+  const cancelled = rows.filter((row) => row.status === "cancelled").length;
   const commitments = rows.reduce((sum, row) => sum + row.evidence.commitments, 0);
   const verified = rows.reduce((sum, row) => sum + row.evidence.verified, 0);
   const failed = rows.reduce((sum, row) => sum + row.evidence.failed, 0);
-  const openable = canOpen(network);
   const explorer = EXPLORER[network];
 
   return <section className="panel dashboard">
@@ -117,7 +119,7 @@ export function Dashboard({ network: initialNetwork, canOpen, onOpen }: {
       <div className="metrics dashboard-metrics">
         <div><span>Processes</span><strong>{rows.length}</strong></div>
         <div><span>Running</span><strong>{active}</strong></div>
-        <div><span>Completed</span><strong>{rows.length - active}</strong></div>
+        <div><span>Finished</span><strong>{rows.length - active}{closed || cancelled ? ` (${[closed && `${closed} closed`, cancelled && `${cancelled} cancelled`].filter(Boolean).join(", ")})` : ""}</strong></div>
         <div><span>Evidence commitments</span><strong>{commitments}</strong></div>
         <div><span>Latest checks</span><strong className={failed ? "failed" : ""}>{verified} verified{failed ? `, ${failed} failed` : ""}</strong></div>
       </div>
@@ -130,18 +132,18 @@ export function Dashboard({ network: initialNetwork, canOpen, onOpen }: {
       </div>
 
       <div className="mode-controls dashboard-filter">
-        {(["all", "active", "archived"] as const).map((item) => <label key={item}><input type="radio" checked={filter === item} onChange={() => setFilter(item)} /> {item === "all" ? "All" : item === "active" ? "Running" : "Completed"}</label>)}
+        {(["all", "active", "finished", "closed", "cancelled"] as const).map((item) => <label key={item}><input type="radio" checked={filter === item} onChange={() => setFilter(item)} /> {item === "all" ? "All" : item === "active" ? "Running" : item === "finished" ? "Finished" : item === "closed" ? "Closed" : "Cancelled"}</label>)}
       </div>
 
       {shown.length ? <table className="dashboard-table">
         <thead><tr><th>Process id</th><th>Model</th><th>State</th><th>Step</th><th>Waiting for</th><th>Started</th><th>Last activity</th><th>Evidence</th><th>Fees (tADA)</th><th /></tr></thead>
         <tbody>{shown.map((row) => <Fragment key={row.policyId}>
           <tr className={expanded?.policyId === row.policyId ? "open" : ""}>
-            <td><code title={row.policyId}>{row.policyId.slice(0, 12)}…</code>{row.orphaned > 0 && <small className="signer-hint"> {row.orphaned} rolled back</small>}</td>
+            <td><code title={row.policyId}>{row.policyId.slice(0, 12)}…</code>{row.orphaned > 0 && <small className="signer-hint"> {row.orphaned} rolled back</small>}{row.validator === "unknown" && <small className="failed"> not our validator</small>}{row.validator === null && <small> validator not checked, sync first</small>}</td>
             <td>{row.model ? (row.model.placeholder ? "placeholder" : row.model.modelId) : "unknown"}</td>
-            <td><b>{stateLabel(row.currentState)}</b></td>
+            <td><b>{stateLabel(row.currentState)}</b>{row.status === "closed" || row.status === "cancelled" ? `, ${row.status}` : ""}</td>
             <td>{row.currentStep}</td>
-            <td className="role-cell">{waitingFor(row.currentState)}</td>
+            <td className="role-cell">{waitingFor(row)}</td>
             <td>{when(row.startedAt)}</td>
             <td>{when(row.lastActivity)}</td>
             <td className={row.evidence.failed ? "failed" : ""}>{evidenceNote(row)}</td>
@@ -149,21 +151,21 @@ export function Dashboard({ network: initialNetwork, canOpen, onOpen }: {
             <td className="row-actions">
               <button className="text-button" onClick={() => void toggle(row.policyId)}>{expanded?.policyId === row.policyId ? "Hide" : "History"}</button>
               <button className="text-button" disabled={Boolean(busy)} onClick={() => void check(row.policyId)}>{busy === `check:${row.policyId}` ? "Checking…" : "Check"}</button>
-              {openable && <button className="text-button" onClick={() => onOpen(row.policyId)}>Open</button>}
+              <button className="text-button" onClick={() => onOpen(row.policyId, network)}>Open</button>
             </td>
           </tr>
           {expanded?.policyId === row.policyId && <tr className="detail"><td colSpan={10}>
             {expanded.error ? <p className="signer-hint">{expanded.error}</p> : !expanded.process ? <p>Loading…</p> :
               <table className="negative-table">
-                <thead><tr><th>Step</th><th>Task</th><th>Role</th><th>Transition</th><th>Block time</th><th>Transaction</th><th>Evidence</th><th>Latest check</th></tr></thead>
+                <thead><tr><th>Step</th><th>Task</th><th>Signed by</th><th>Transition</th><th>Block time</th><th>Transaction</th><th>Evidence</th><th>Latest check</th></tr></thead>
                 <tbody>{expanded.process.transitions.map((t) => <tr key={t.txHash}>
                   <td>{t.step}</td>
                   <td>{taskLabel(t.taskId)}</td>
-                  <td className="role-cell">{t.role ?? "—"}</td>
-                  <td>{t.fromState ? stateLabel(t.fromState) : "—"} → {t.toState ? stateLabel(t.toState) : "—"}</td>
+                  <td className="role-cell">{(t.signers ?? [t.role ?? "—"]).join(" and ")}</td>
+                  <td>{t.taskId === "close_process" || t.taskId === CANCEL.taskId ? "token burned, deposit returned" : <>{t.fromState ? stateLabel(t.fromState) : "—"} → {t.toState ? stateLabel(t.toState) : "—"}</>}</td>
                   <td>{when(t.blockTime)}</td>
                   <td>{explorer ? <a href={`${explorer}${t.txHash}`} target="_blank" rel="noreferrer"><code>{t.txHash.slice(0, 12)}…</code></a> : <code>{t.txHash.slice(0, 12)}…</code>}{t.confirmation ? <small> {t.confirmation}</small> : null}</td>
-                  <td>{!t.evidenceHash ? "—" : t.evidence?.fileName ? `${t.evidence.fileName} (${t.evidence.status})` : "not received"}</td>
+                  <td>{!t.evidenceHash ? "—" : t.evidence?.files.length ? `${t.evidence.files.map((file) => file.fileName).join(", ")} (${t.evidence.status})` : "not received"}</td>
                   <td className={t.lastCheck && t.lastCheck.result !== "verified" ? "failed" : ""}>{t.lastCheck ? `${t.lastCheck.result.replace(/_/g, " ")}, ${when(t.lastCheck.checkedAt)}` : t.evidenceHash ? "not checked" : "—"}</td>
                 </tr>)}</tbody>
               </table>}
@@ -175,7 +177,6 @@ export function Dashboard({ network: initialNetwork, canOpen, onOpen }: {
         <input className="mono" placeholder="Add a process by its id (policy id)" value={addId} onChange={(event) => setAddId(event.target.value)} />
         <button className="ghost" disabled={Boolean(busy) || !addId.trim()}>{busy === "add" ? "Reading chain…" : "Add from chain"}</button>
       </form>
-      {!openable && rows.length > 0 && <p className="dashboard-note">To open a process and act on it, connect a wallet on this network in the Process view. History and checks work without a wallet.</p>}
     </>}
     {note && <p className="dashboard-note">{note}</p>}
   </section>;

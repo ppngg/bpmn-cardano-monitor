@@ -10,7 +10,7 @@ import pg from "pg";
 import { createDatabase } from "./db.mjs";
 import { syncProcess } from "./chain-sync.mjs";
 import { checkProcess, RESULT_TEXT } from "./integrity.mjs";
-import { canonicalizeManifest } from "./manifest.mjs";
+import { canonicalizeManifest, manifestFiles } from "./manifest.mjs";
 import { importManifestsFromDisk } from "./server.mjs";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -28,7 +28,10 @@ function withDatabase(adminUrl, name) {
  * get; `outcome` "prevented" means the attack itself was refused.
  */
 function cases(target, other) {
-  const blob = (dir) => join(dir, "blobs", target.manifest.fileHash);
+  // With several files the attack hits the last one, so the check must look at every file.
+  const victim = manifestFiles(target.manifest).at(-1);
+  const substitute = manifestFiles(other.manifest).find((file) => file.fileHash !== victim.fileHash);
+  const blob = (dir) => join(dir, "blobs", victim.fileHash);
   const diskManifest = (dir) => join(dir, "manifests", target.hash);
   const edited = { ...target.manifest, submittedBy: target.manifest.submittedBy === "manager" ? "applicant" : "manager" };
   return [
@@ -38,8 +41,8 @@ function cases(target, other) {
       apply: async ({ dir }) => {
         // When two steps used the same file, "the other step's file" is byte-identical, which is no
         // tampering at all; substitute a genuinely different document instead.
-        const replacement = other.manifest.fileHash !== target.manifest.fileHash
-          ? await readFile(join(dir, "blobs", other.manifest.fileHash))
+        const replacement = substitute
+          ? await readFile(join(dir, "blobs", substitute.fileHash))
           : Buffer.from(`A different document substituted for the step ${target.step} evidence.\n`);
         await writeFile(blob(dir), replacement);
       } },
@@ -65,15 +68,30 @@ function cases(target, other) {
     { id: "T9", attack: "Forge a consistent file + manifest and point the database at it", layer: "Database + file store", expect: "database_mismatch",
       apply: async ({ db, dir, network, policyId }) => {
         const forgedFile = Buffer.from(`forged evidence for step ${target.step}`);
-        const forged = { ...target.manifest, fileHash: sha256(forgedFile), fileSize: forgedFile.length };
+        const forgedEntry = { ...victim, fileHash: sha256(forgedFile), fileSize: forgedFile.length };
+        const forged = target.manifest.schemaVersion === 1 ? { ...target.manifest, ...forgedEntry }
+          : { ...target.manifest, files: target.manifest.files.map((file) => (file === victim ? forgedEntry : file)) };
         const bytes = Buffer.from(canonicalizeManifest(forged));
-        await writeFile(join(dir, "blobs", forged.fileHash), forgedFile);
-        await db.insertManifest({ manifestHash: sha256(bytes), canonicalBytes: bytes, manifest: forged, storageKey: `blobs/${forged.fileHash}` });
+        await writeFile(join(dir, "blobs", forgedEntry.fileHash), forgedFile);
+        await db.insertManifest({ manifestHash: sha256(bytes), canonicalBytes: bytes, manifest: forged });
         await db.pool.query("UPDATE transitions SET evidence_hash = $1 WHERE network = $2 AND policy_id = $3 AND step = $4",
           [hex(sha256(bytes)), network, policyId, target.step]);
       } },
     { id: "T10", attack: "Delete the step from the database", layer: "Database", expect: "database_mismatch",
       apply: async ({ db, network, policyId }) => db.pool.query("DELETE FROM transitions WHERE network = $1 AND policy_id = $2 AND step = $3", [network, policyId, target.step]) },
+    ...(manifestFiles(target.manifest).length < 2 ? [] : [
+      { id: "T11", attack: "Remove one of several files from the manifest in the database and on disk", layer: "Database (admin) + file store", expect: "manifest_mismatch",
+        apply: async ({ db, dir }) => {
+          const shorter = { ...target.manifest, files: target.manifest.files.slice(0, -1) };
+          const { rows } = await db.pool.query("SELECT conname FROM pg_constraint WHERE conrelid = 'evidence_manifests'::regclass AND pg_get_constraintdef(oid) ILIKE '%sha256%'");
+          for (const row of rows) await db.pool.query(`ALTER TABLE evidence_manifests DROP CONSTRAINT ${row.conname}`);
+          await db.pool.query("UPDATE evidence_manifests SET canonical_bytes = $1, manifest_json = $2 WHERE manifest_hash = $3",
+            [Buffer.from(canonicalizeManifest(shorter)), shorter, hex(target.hash)]);
+          await db.pool.query("DELETE FROM evidence_manifest_files WHERE manifest_hash = $1 AND file_hash = $2", [hex(target.hash), hex(victim.fileHash)]);
+          await writeFile(diskManifest(dir), canonicalizeManifest(shorter));
+          await unlink(blob(dir));
+        } },
+    ]),
   ];
 }
 
@@ -107,10 +125,12 @@ export async function runTamperExperiment({ adminUrl, sourceDataDir, source, net
     }
     const describe = async (item) => ({ step: item.step, hash: item.onChainHash,
       manifest: JSON.parse((await readFile(join(baseDir, "manifests", item.onChainHash))).toString("utf8")) });
-    const target = await describe(verified[0]);
-    // Prefer a step whose evidence file differs from the target's (users often re-upload one file).
-    const described = await Promise.all(verified.slice(1).map(describe));
-    const other = described.find((item) => item.manifest.fileHash !== target.manifest.fileHash) ?? described[0];
+    const described = await Promise.all(verified.map(describe));
+    // Prefer a target with several files, and another step whose file differs (users often re-upload one file).
+    const target = described.find((item) => manifestFiles(item.manifest).length > 1) ?? described[0];
+    const others = described.filter((item) => item !== target);
+    const targetHash = manifestFiles(target.manifest).at(-1).fileHash;
+    const other = others.find((item) => manifestFiles(item.manifest).every((file) => file.fileHash !== targetHash)) ?? others[0];
 
     const rows = [];
     for (const [index, testCase] of cases(target, other).entries()) {
@@ -143,7 +163,7 @@ export async function runTamperExperiment({ adminUrl, sourceDataDir, source, net
       rows.push({ ...testCase, observed, detail, outcome });
       log(`${testCase.id} ${testCase.attack}: ${outcome} (${observed})`);
     }
-    return { policyId, network, ranAt: new Date().toISOString(), target: { step: target.step, taskId: target.manifest.taskId, file: target.manifest.fileName },
+    return { policyId, network, ranAt: new Date().toISOString(), target: { step: target.step, taskId: target.manifest.taskId, file: manifestFiles(target.manifest).map((file) => file.fileName).join(", ") },
       baseline: { commitments: baseline.results.length, verified: verified.length, transitions: baseline.transitions }, rows };
   } finally {
     for (const name of created.reverse()) await admin.query(`DROP DATABASE IF EXISTS ${name}`).catch(() => undefined);

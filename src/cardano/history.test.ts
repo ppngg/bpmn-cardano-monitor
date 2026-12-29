@@ -8,7 +8,7 @@ import type { KoiosTxInfo } from "./koios";
 const POLICY = "ab".repeat(28);
 const NAME = "50524f43455353";
 const roles = { applicant: "01".repeat(28), reviewer: "02".repeat(28), manager: "03".repeat(28), archivist: "04".repeat(28) };
-const base: ChainProcessDatum = { instanceId: "11".repeat(32), modelHash: "22".repeat(32), state: "draft", step: 0, roles, latestEvidenceHash: "" };
+const base: ChainProcessDatum = { instanceId: "11".repeat(32), modelHash: "22".repeat(32), state: "draft", step: 0, roles, latestEvidenceHash: "", depositor: "05".repeat(28), contractVersion: 2 };
 
 const cbor = (datum: ChainProcessDatum) => toPlutusData(buildProcessDatum(datum) as Data).toCbor();
 
@@ -76,5 +76,19 @@ describe("rebuilding history from the thread token's transactions", () => {
     const seed = recoverSeed(creation, POLICY, (candidate) => (candidate.input.outputIndex === 3 ? POLICY : "00"));
     expect(seed.input).toEqual({ txHash: "ee".repeat(32), outputIndex: 3 });
     expect(() => recoverSeed(creation, POLICY, () => "00")).toThrow(/re-derives/);
+  });
+
+  it("adds the closing transaction, which burns the token, as the last record", () => {
+    const end = tx("e", 140, { ...base, state: "withdrawn", step: 4 });
+    const closing: KoiosTxInfo = { ...tx("9", 150, base, [{ ...end.outputs![1], tx_hash: end.tx_hash }]), outputs: [{ tx_hash: "9", tx_index: 0, value: "3000000", payment_addr: { bech32: "addr_test1wallet" } }] };
+    const result = rebuildHistory([...trail, end, closing], POLICY, NAME);
+    expect(result.warnings).toEqual([]);
+    expect(result.records.at(-2)).toMatchObject({ taskId: "withdraw_document", signers: ["applicant"] });
+    expect(result.records.at(-1)).toMatchObject({ taskId: "close_process", step: 5, role: "depositor", actorKeyHash: base.depositor });
+    expect(result.instance).toMatchObject({ currentState: "withdrawn", step: 4, closedTxHash: closing.tx_hash });
+    // A transaction that does not spend the last state is not taken for the closing.
+    const other = rebuildHistory([...trail, end, { ...closing, inputs: [] }], POLICY, NAME);
+    expect(other.instance.closedTxHash).toBeNull();
+    expect(other.warnings.join(" ")).toMatch(/does not spend its last state/);
   });
 });

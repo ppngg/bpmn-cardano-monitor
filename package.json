@@ -8,6 +8,8 @@
     "evidence:server": "node evidence-server/server.mjs",
     "evidence:check": "node scripts/integrity-check.mjs",
     "evidence:tamper": "node scripts/tamper-experiment.mjs",
+    "timing:payments": "node scripts/payment-latency.mjs",
+    "timing:report": "node scripts/timing-report.mjs",
     "model:check": "node evidence-server/bpmn-model.mjs",
     "model:compile": "node evidence-server/bpmn-model.mjs compile",
     "test:vectors": "vitest run evidence-server/manifest.test.mjs src/evidence/vectors.test.ts",
@@ -21,9 +23,7 @@
     "verify:devkit": "node scripts/verify-preview-run.mjs --devkit",
     "verify:sod": "node scripts/verify-preview-run.mjs --sod",
     "devkit:test": "vitest run src/chain/cardano.devkit.test.ts",
-    "devkit:attacks": "vitest run src/chain/cardano.attacks.devkit.test.ts",
-    "devkit:generic": "vitest run evidence-server/generic-validator.devkit.test.mjs",
-    "verify:generic": "vitest run evidence-server/generic-preview.verify.test.mjs"
+    "devkit:attacks": "vitest run src/chain/cardano.attacks.devkit.test.ts"
   },
   "dependencies": {
     "@meshsdk/common": "^2.0.1",

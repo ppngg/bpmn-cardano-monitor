@@ -1,5 +1,7 @@
 import { PROCESS_MODEL_HASH, PROCESS_MODEL_ID, getTransition } from "../domain/process";
 import type { ExecuteTaskCommand, ExecutionRecord, ProcessInstance, RoleAssignments } from "../domain/types";
+import { buildArchiveRecord } from "../evidence/archive";
+import { checkRecord } from "../evidence/check-record";
 import { createEvidenceManifest, sha256 } from "../evidence/hash";
 import { HttpEvidenceStore, type EvidenceStore } from "../evidence/store";
 import type { EvidenceCommitment, ProcessGateway } from "./gateway";
@@ -58,14 +60,20 @@ export class SimulationGateway implements ProcessGateway {
     if (!instance || instance.instanceId !== command.instanceId) throw new Error("Process instance was not found.");
     const transition = getTransition(instance.currentState, command.taskId);
     if (transition.role !== command.role) throw new Error(`${transition.label} requires the ${transition.role} role.`);
-    if (transition.evidenceRequired && !command.file) throw new Error(`${transition.label} requires an evidence file.`);
+    const files = [...(command.files ?? [])];
+    if (command.taskId === "archive_document") {
+      const history = await this.getHistory();
+      files.unshift(await buildArchiveRecord({ processId: "simulation", instanceId: instance.instanceId, modelHash: instance.modelHash,
+        createdAt: new Date().toISOString(), records: history, check: (record) => checkRecord(this, record, history) }));
+    }
+    if (transition.evidenceRequired && !files.length) throw new Error(`${transition.label} requires an evidence file.`);
 
     const submittedAt = new Date().toISOString();
-    const evidence = command.file
-      ? await createEvidenceManifest({ file: command.file, processInstanceId: instance.instanceId, stepNumber: instance.step + 1, taskId: command.taskId, submittedBy: command.role, createdAt: submittedAt })
+    const evidence = files.length
+      ? await createEvidenceManifest({ files, processInstanceId: instance.instanceId, stepNumber: instance.step + 1, taskId: command.taskId, submittedBy: command.role, createdAt: submittedAt })
       : null;
     // Store evidence before committing, so the ledger never points at evidence that was never kept.
-    if (evidence && command.file) await this.evidenceStore.putEvidence({ file: command.file, ...evidence });
+    if (evidence) await this.evidenceStore.putEvidence({ files, ...evidence });
     const txHash = await sha256(`${instance.latestTxHash}:${command.taskId}:${evidence?.manifestHash ?? "no-evidence"}`);
     const record: ExecutionRecord = {
       txHash,
@@ -76,6 +84,7 @@ export class SimulationGateway implements ProcessGateway {
       fromState: instance.currentState,
       toState: transition.to,
       role: command.role,
+      signers: transition.signers,
       evidenceManifestHash: evidence?.manifestHash ?? null,
       evidenceManifest: evidence?.manifest ?? null,
       submittedAt,

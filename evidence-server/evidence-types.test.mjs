@@ -39,9 +39,9 @@ const cases = [
 async function commit({ name, type, step, taskId, role }) {
   const bytes = await readFile(join(EXAMPLES, name));
   const file = new File([bytes], name, { type });
-  const evidence = await createEvidenceManifest({ file, processInstanceId: "PROC-TYPES", stepNumber: step, taskId, submittedBy: role,
+  const evidence = await createEvidenceManifest({ files: [file], processInstanceId: "PROC-TYPES", stepNumber: step, taskId, submittedBy: role,
     createdAt: "2026-12-20T03:10:00.000Z" });
-  await store.putEvidence({ file, ...evidence });
+  await store.putEvidence({ files: [file], ...evidence });
   return { bytes, ...evidence };
 }
 
@@ -49,21 +49,34 @@ describe("evidence of different kinds", () => {
   for (const item of cases) {
     it(`commits and verifies ${item.name} (${item.type})`, async () => {
       const { bytes, manifest, manifestHash } = await commit(item);
-      expect(manifest).toMatchObject({ fileName: item.name, mediaType: item.type, fileSize: bytes.length });
+      expect(manifest.files).toEqual([expect.objectContaining({ fileName: item.name, mediaType: item.type, fileSize: bytes.length })]);
       expect(manifestHash).toMatch(/^[0-9a-f]{64}$/); // 32 bytes on-chain, whatever the file
       const check = await verifyStoredEvidence({ store, onChainHash: manifestHash, onChainSource: "test",
         expected: { instanceId: "PROC-TYPES", step: item.step, taskId: item.taskId } });
       expect(check.status).toBe("verified");
-      expect(check.fileHash).toBe(manifest.fileHash);
+      expect(check.fileHash).toBe(manifest.files[0].fileHash);
     });
 
     it(`detects a one-byte change in ${item.name}`, async () => {
       const { bytes, manifest, manifestHash } = await commit(item);
       const changed = item.tamper(bytes);
       expect(changed.equals(bytes)).toBe(false);
-      await writeFile(join(dir, "blobs", manifest.fileHash), changed);
+      await writeFile(join(dir, "blobs", manifest.files[0].fileHash), changed);
       const check = await verifyStoredEvidence({ store, onChainHash: manifestHash, onChainSource: "test" });
       expect(check.status).toBe("file_mismatch");
     });
   }
+
+  it("commits several files of different kinds with one 32-byte hash, and finds the one that changed", async () => {
+    const files = await Promise.all(cases.map(async ({ name, type }) => new File([await readFile(join(EXAMPLES, name)), "\n"], name, { type })));
+    files.push(new File(["%PDF-1.4 report"], "report.pdf", { type: "application/pdf" }));
+    const evidence = await createEvidenceManifest({ files, processInstanceId: "PROC-TYPES", stepNumber: 1, taskId: "submit_document", submittedBy: "applicant" });
+    await store.putEvidence({ files, ...evidence });
+    const check = () => verifyStoredEvidence({ store, onChainHash: evidence.manifestHash, onChainSource: "test" });
+    expect(await check()).toMatchObject({ status: "verified", files: files.map((file) => ({ fileName: file.name, status: "verified" })) });
+    await writeFile(join(dir, "blobs", evidence.manifest.files[1].fileHash), "changed");
+    expect(await check()).toMatchObject({ status: "file_mismatch", files: [{ status: "verified" }, { status: "altered" }, { status: "verified" }] });
+    await rm(join(dir, "blobs", evidence.manifest.files[1].fileHash));
+    expect(await check()).toMatchObject({ status: "file_missing", files: [{ status: "verified" }, { status: "missing" }, { status: "verified" }] });
+  });
 });

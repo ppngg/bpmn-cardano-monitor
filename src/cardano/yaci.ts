@@ -223,7 +223,13 @@ export class YaciDevkitClient implements IEvaluator {
   async fetchAssetTxs(policyId: string, assetNameHex: string): Promise<KoiosAssetTx[]> {
     const rows = await this.getJson<Array<{ tx_hash: string; block_height?: number; block_time?: number }>>(
       `assets/${policyId}${assetNameHex}/transactions?count=100`, []);
-    return rows.map((row) => ({ tx_hash: row.tx_hash, block_height: row.block_height ?? null, block_time: row.block_time }));
+    // That list only has transactions with an output holding the token. Closing burns it, so the
+    // burning transaction comes from the mint history. (Koios lists it with the others.)
+    const minted = await this.getJson<Array<{ tx_hash: string; block_number?: number; block_time?: number; quantity: number | string }>>(
+      `assets/${policyId}${assetNameHex}/history?count=100`, []);
+    const burns = minted.filter((item) => Number(item.quantity) < 0 && !rows.some((row) => row.tx_hash === item.tx_hash))
+      .map((item) => ({ tx_hash: item.tx_hash, block_height: item.block_number, block_time: item.block_time }));
+    return [...rows, ...burns].map((row) => ({ tx_hash: row.tx_hash, block_height: row.block_height ?? null, block_time: row.block_time }));
   }
 
   private async blockTime(height: number): Promise<number | undefined> {

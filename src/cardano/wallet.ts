@@ -31,3 +31,10 @@ export async function connectPreviewWallet(walletId: string): Promise<ConnectedW
   const address = await wallet.getChangeAddress();
   return { wallet, walletId, address, paymentKeyHash: resolvePaymentKeyHash(address), networkId };
 }
+
+const refuse = () => Promise.reject(new Error("Connect a wallet first; this process was opened for reading."));
+/** Stands in for a wallet when a process is opened from the dashboard without one. */
+export const readOnlyWallet: ConnectedWallet = {
+  wallet: { getUtxos: async () => [], getCollateral: async () => [], signTx: refuse, submitTx: refuse },
+  walletId: "", address: "", paymentKeyHash: "", networkId: 0,
+};

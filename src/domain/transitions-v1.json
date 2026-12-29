@@ -1,24 +1,9 @@
 {
-  "modelId": "document-approval-choreography-v1",
-  "modelFile": "models/document-approval-choreography-v1.bpmn",
-  "modelHash": "3b1c69d0fdce6c90585c5b4b0606612c50d56f678285eed538dbcb3f813952df",
+  "modelId": "document-approval-v1",
+  "modelFile": "models/document-approval-v1.bpmn",
   "initialState": "draft",
   "terminalStates": [
     "archived"
-  ],
-  "states": [
-    "draft",
-    "submitted",
-    "under_review",
-    "revision_requested",
-    "approved",
-    "archived"
-  ],
-  "roles": [
-    "applicant",
-    "reviewer",
-    "manager",
-    "archivist"
   ],
   "transitions": [
     {
@@ -27,6 +12,9 @@
       "from": "draft",
       "to": "submitted",
       "role": "applicant",
+      "signers": [
+        "applicant"
+      ],
       "evidenceRequired": true
     },
     {
@@ -35,6 +23,9 @@
       "from": "submitted",
       "to": "under_review",
       "role": "reviewer",
+      "signers": [
+        "reviewer"
+      ],
       "evidenceRequired": false
     },
     {
@@ -43,6 +34,9 @@
       "from": "under_review",
       "to": "revision_requested",
       "role": "reviewer",
+      "signers": [
+        "reviewer"
+      ],
       "evidenceRequired": true
     },
     {
@@ -51,6 +45,9 @@
       "from": "revision_requested",
       "to": "submitted",
       "role": "applicant",
+      "signers": [
+        "applicant"
+      ],
       "evidenceRequired": true
     },
     {
@@ -59,6 +56,9 @@
       "from": "under_review",
       "to": "approved",
       "role": "manager",
+      "signers": [
+        "manager"
+      ],
       "evidenceRequired": true
     },
     {
@@ -67,6 +67,9 @@
       "from": "approved",
       "to": "archived",
       "role": "archivist",
+      "signers": [
+        "archivist"
+      ],
       "evidenceRequired": false
     }
   ]

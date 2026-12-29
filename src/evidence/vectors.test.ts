@@ -1,11 +1,17 @@
 // Browser side of the manifest test vectors: the app's own canonicalization and Web Crypto hash.
 import { describe, expect, it } from "vitest";
-import vectors from "../../test-vectors/evidence-manifest-v1.json";
+import version1 from "../../test-vectors/evidence-manifest-v1.json";
+import version2 from "../../test-vectors/evidence-manifest-v2.json";
 import { canonicalizeManifest, sha256 } from "./hash";
 import { buildExecuteRedeemer, decodeProcessDatum } from "../cardano/contract";
 import type { EvidenceManifest } from "../domain/types";
 
-describe("evidence manifest v1 test vectors (browser code)", () => {
+interface Vectors {
+  vectors: Array<{ name: string; manifest: unknown; canonical: string; canonicalUtf8Length: number; manifestHash: string }>;
+  equivalents: Array<{ name: string; input: unknown; canonicalizesTo: string }>;
+}
+
+describe.each([[1, version1 as Vectors], [2, version2 as Vectors]] as const)("evidence manifest v%i test vectors (browser code)", (_version, vectors) => {
   it.each(vectors.vectors.map((v) => [v.name, v] as const))("%s: canonical bytes and commitment", async (_name, vector) => {
     const canonical = canonicalizeManifest(vector.manifest as EvidenceManifest);
     expect(canonical).toBe(vector.canonical);
@@ -18,9 +24,9 @@ describe("evidence manifest v1 test vectors (browser code)", () => {
 });
 
 describe("evidence commitment in the process datum and redeemer", () => {
-  const hash = vectors.vectors.find((v) => v.name === vectors.onChain.vector)!.manifestHash;
+  const hash = version1.vectors.find((v) => v.name === version1.onChain.vector)!.manifestHash;
   it("decodes the commitment from the inline datum CBOR", () =>
-    expect(decodeProcessDatum(vectors.onChain.datumCbor)).toMatchObject({ state: "submitted", step: 1, latestEvidenceHash: hash }));
+    expect(decodeProcessDatum(version1.onChain.datumCbor)).toMatchObject({ state: "submitted", step: 1, latestEvidenceHash: hash }));
   it("puts the commitment in the Execute redeemer", () =>
-    expect(buildExecuteRedeemer("submit_document", hash)).toEqual(vectors.onChain.redeemer));
+    expect(buildExecuteRedeemer("submit_document", hash)).toEqual(version1.onChain.redeemer));
 });

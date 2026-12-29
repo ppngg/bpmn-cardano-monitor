@@ -3,13 +3,18 @@
 // the server reads the chain itself instead of trusting what a browser reports.
 
 import { parseDatumCbor } from "@meshsdk/core-cst";
-import definition from "../src/domain/transitions.json" with { type: "json" };
+import current from "../src/domain/transitions.json" with { type: "json" };
+import first from "../src/domain/transitions-v1.json" with { type: "json" };
 import { depthOf } from "./confirmation.mjs";
+import { addMissingTxInfo } from "./koios-fallback.mjs";
+import { identifyValidator, UNKNOWN_VALIDATOR_WARNING } from "./validator-check.mjs";
 
 export const PROCESS_TOKEN_HEX = "50524f43455353"; // "PROCESS"
-const STATES = ["draft", "submitted", "under_review", "revision_requested", "approved", "archived"];
-// The implemented transitions (shared with the app: src/domain/transitions.json).
-const TRANSITIONS = definition.transitions.map((t) => ({ ...t, evidence: t.evidenceRequired }));
+const STATES = ["draft", "submitted", "under_review", "revision_requested", "approved", "archived", "rejected", "withdrawn"];
+const ROLES = ["applicant", "reviewer", "manager", "archivist"];
+// The transitions of the contract version a process was created with (shared with the app).
+const TRANSITIONS = { 1: first.transitions, 2: current.transitions };
+const END_STATES = { 1: ["archived"], 2: current.terminalStates };
 const RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
 
 export function createKoiosClient(baseUrl = process.env.KOIOS_URL ?? "https://preview.koios.rest/api/v1", { attempts = 4, baseDelayMs = 1_000 } = {}) {
@@ -39,11 +44,11 @@ export function createKoiosClient(baseUrl = process.env.KOIOS_URL ?? "https://pr
       const result = [];
       for (let i = 0; i < hashes.length; i += 50) {
         result.push(...await request("tx_info", {
-          _tx_hashes: hashes.slice(i, i + 50), _inputs: false, _metadata: false, _assets: true,
+          _tx_hashes: hashes.slice(i, i + 50), _inputs: true, _metadata: false, _assets: true,
           _withdrawals: false, _certs: false, _scripts: true, _bytecode: true, // inline datums need both
         }));
       }
-      return result;
+      return addMissingTxInfo(request, hashes, result);
     },
     async tip() { return { height: Number((await request("tip"))[0].block_no) }; },
     async securityParam() { return Number((await request("genesis"))[0].securityparam); },
@@ -86,6 +91,9 @@ export function createYaciClient(baseUrl = process.env.YACI_STORE_URL ?? "http:/
         rows.push(...batch);
         if (batch.length < 100) break;
       }
+      // The list above misses the closing, which burns the token; Koios includes it.
+      const history = await get(`assets/${policyId}${PROCESS_TOKEN_HEX}/history?count=100`, []);
+      rows.push(...history.filter((item) => Number(item.quantity) < 0));
       return rows.map((row) => ({ tx_hash: row.tx_hash }));
     },
     async txInfo(hashes) {
@@ -100,6 +108,7 @@ export function createYaciClient(baseUrl = process.env.YACI_STORE_URL ?? "http:/
           block_height: tx.block_height ?? null,
           tx_timestamp: blockTimes.get(tx.block_height),
           fee: tx.fees != null ? String(tx.fees) : null,
+          inputs: (tx.inputs ?? []).map((input) => toKoiosOutput(input, input.tx_hash)),
           outputs: (tx.outputs ?? []).map((output) => toKoiosOutput(output, tx.hash)),
         };
       }));
@@ -117,7 +126,7 @@ export function createChainSources() {
 export function decodeProcessDatum(cbor) {
   const root = parseDatumCbor(cbor);
   const f = root.fields;
-  if (Number(root.constructor) !== 0 || f?.length !== 9) throw new Error("unexpected process datum shape");
+  if (Number(root.constructor) !== 0 || (f?.length !== 9 && f?.length !== 10)) throw new Error("unexpected process datum shape");
   const state = STATES[Number(f[2].constructor)];
   if (!state) throw new Error("unknown process state");
   return {
@@ -127,25 +136,32 @@ export function decodeProcessDatum(cbor) {
     step: Number(f[3].int),
     roles: { applicant: f[4].bytes, reviewer: f[5].bytes, manager: f[6].bytes, archivist: f[7].bytes },
     evidenceHash: f[8].bytes || null,
+    // The first contract version did not record who paid the deposit.
+    depositor: f.length === 10 ? f[9].bytes : null,
+    contractVersion: f.length === 10 ? 2 : 1,
   };
 }
 
 const holdsToken = (output, policyId) => (output.asset_list ?? []).some((asset) =>
   asset.policy_id === policyId && asset.asset_name === PROCESS_TOKEN_HEX && String(asset.quantity) === "1");
 
-const sameRoles = (a, b) => ["applicant", "reviewer", "manager", "archivist"].every((role) => a.roles[role] === b.roles[role]);
+const sameRoles = (a, b) => ROLES.every((role) => a.roles[role] === b.roles[role]);
+const isoTime = (tx) => new Date(Number(tx.tx_timestamp ?? tx.block_time ?? 0) * 1000).toISOString();
 
 /**
  * Pure: Koios tx_info rows → the process row and its transitions, with warnings for anything
- * the validator should have prevented. Unconfirmed transactions are ignored.
+ * the validator should have prevented. Closing burns the token, so that transaction is the one that
+ * spends the last state and has no output holding the token. Unconfirmed transactions are ignored.
  */
 export function buildSync(txs, policyId) {
   const warnings = [];
   const steps = [];
+  const withoutToken = [];
   for (const tx of txs) {
     if (tx.block_height == null) continue;
     const outputs = (tx.outputs ?? []).filter((output) => holdsToken(output, policyId));
     const short = `${tx.tx_hash.slice(0, 12)}…`;
+    if (!outputs.length) { withoutToken.push(tx); continue; }
     if (outputs.length !== 1) { warnings.push(`${short} has ${outputs.length} outputs holding the process token; skipped.`); continue; }
     const bytes = outputs[0].inline_datum?.bytes;
     if (!bytes) { warnings.push(`${short} has no inline process datum; skipped.`); continue; }
@@ -173,15 +189,14 @@ export function buildSync(txs, policyId) {
     if (previous) {
       const p = previous.datum;
       if (d.step !== p.step + 1) warnings.push(`Steps ${p.step + 1}–${d.step - 1} are missing from the provider response.`);
-      if (d.instanceId !== p.instanceId || d.modelHash !== p.modelHash || !sameRoles(d, p)) {
-        warnings.push(`Step ${d.step} changed the instance id, model hash or role keys, which the validator forbids.`);
+      if (d.instanceId !== p.instanceId || d.modelHash !== p.modelHash || !sameRoles(d, p) || d.depositor !== p.depositor) {
+        warnings.push(`Step ${d.step} changed the instance id, model hash, role keys or depositor, which the validator forbids.`);
       }
-      definition = TRANSITIONS.find((item) => item.from === p.state && item.to === d.state);
+      definition = TRANSITIONS[d.contractVersion].find((item) => item.from === p.state && item.to === d.state);
       if (!definition) warnings.push(`Step ${d.step} moves ${p.state} → ${d.state}, which is not in the process model.`);
-      if (definition?.evidence && !d.evidenceHash) warnings.push(`Step ${d.step} (${definition.taskId}) carries no evidence commitment.`);
+      if (definition?.evidenceRequired && !d.evidenceHash) warnings.push(`Step ${d.step} (${definition.taskId}) carries no evidence commitment.`);
     }
-    const role = previous ? definition?.role ?? "unknown" : "applicant";
-    const seconds = current.tx.tx_timestamp ?? current.tx.block_time;
+    const role = previous ? definition?.role ?? "unknown" : d.depositor ? "depositor" : "applicant";
     return {
       txHash: current.tx.tx_hash,
       step: d.step,
@@ -189,18 +204,36 @@ export function buildSync(txs, policyId) {
       fromState: previous?.datum.state ?? null,
       toState: d.state,
       role,
-      signerKeyHash: d.roles[role] ?? "",
+      signers: definition?.signers ?? [role],
+      signerKeyHash: (role === "depositor" ? d.depositor : d.roles[role]) ?? "",
       evidenceHash: d.evidenceHash,
       outputIndex: current.output.tx_index,
       datumCbor: current.datumCbor,
       blockHeight: current.tx.block_height,
-      blockTime: seconds != null ? new Date(Number(seconds) * 1000).toISOString() : new Date(0).toISOString(),
+      blockTime: isoTime(current.tx),
       feeLovelace: current.tx.fee ?? null,
     };
   });
 
   const first = ordered[0];
   const latest = ordered.at(-1);
+  const closing = withoutToken.find((tx) => (tx.inputs ?? []).some((input) =>
+    input.tx_hash === latest.tx.tx_hash && Number(input.tx_index) === Number(latest.output.tx_index)));
+  for (const tx of withoutToken) {
+    if (tx !== closing) warnings.push(`${tx.tx_hash.slice(0, 12)}… has no output holding the process token and does not spend its last state; skipped.`);
+  }
+  const ended = END_STATES[latest.datum.contractVersion].includes(latest.datum.state);
+  const cancelled = Boolean(closing) && !ended;
+  if (closing) {
+    // Closing is allowed only in an end state and cancelling only before one, so the state tells them apart.
+    if (cancelled && latest.datum.contractVersion === 1) warnings.push(`The process was ended in state ${latest.datum.state}, which the validator forbids.`);
+    transitions.push({
+      txHash: closing.tx_hash, step: latest.datum.step + 1, taskId: cancelled ? "cancel_process" : "close_process",
+      fromState: latest.datum.state, toState: latest.datum.state, role: "depositor", signers: cancelled ? ["depositor", "manager"] : ["depositor"],
+      signerKeyHash: latest.datum.depositor ?? "", evidenceHash: null, outputIndex: null, datumCbor: null,
+      blockHeight: closing.block_height, blockTime: isoTime(closing), feeLovelace: closing.fee ?? null,
+    });
+  }
   return {
     warnings,
     transitions,
@@ -213,9 +246,21 @@ export function buildSync(txs, policyId) {
       creationTxHash: first.tx.tx_hash,
       currentState: latest.datum.state,
       currentStep: latest.datum.step,
-      currentTxHash: latest.tx.tx_hash,
+      currentTxHash: closing?.tx_hash ?? latest.tx.tx_hash,
+      status: cancelled ? "cancelled" : closing ? "closed" : ended ? "finished" : "active",
+      depositor: latest.datum.depositor,
+      closedTxHash: closing?.tx_hash ?? null,
     },
   };
+}
+
+/** buildSync, plus whether the process id really comes from our validator. */
+export function readProcess(txs, policyId) {
+  const sync = buildSync(txs, policyId);
+  const creation = sync.transitions[0].step === 0 ? txs.find((tx) => tx.tx_hash === sync.process.creationTxHash) : null;
+  sync.process.validator = identifyValidator(creation, policyId);
+  if (sync.process.validator === "unknown") sync.warnings.unshift(UNKNOWN_VALIDATOR_WARNING);
+  return sync;
 }
 
 /** Reads the token's whole trail from Koios and writes it to the database in one transaction. */
@@ -225,12 +270,12 @@ export async function syncProcess({ db, source, koios, network = "preview", poli
   const assetTxs = await koios.assetTxs(policyId);
   const hashes = [...new Set(assetTxs.map((row) => row.tx_hash))];
   if (!hashes.length) throw Object.assign(new Error(`Koios knows no transaction for process ${policyId}.`), { status: 404 });
-  const sync = buildSync(await koios.txInfo(hashes), policyId);
+  const sync = readProcess(await koios.txInfo(hashes), policyId);
   // Tip and k are optional: without them depths are reported as unknown, nothing else changes.
   const tipHeight = koios.tip ? (await koios.tip().catch(() => null))?.height ?? null : null;
   const securityParam = koios.securityParam ? await koios.securityParam().catch(() => null) : null;
   const saved = await db.saveSync(network, sync, { tipHeight, securityParam });
   const latest = sync.transitions.at(-1);
-  return { policyId, ...saved, currentState: sync.process.currentState, currentStep: sync.process.currentStep, warnings: sync.warnings,
+  return { policyId, ...saved, currentState: sync.process.currentState, currentStep: sync.process.currentStep, validator: sync.process.validator, warnings: sync.warnings,
     tipHeight, securityParam, latest: depthOf(network, latest.blockHeight, tipHeight, securityParam) };
 }

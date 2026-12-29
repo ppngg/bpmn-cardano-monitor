@@ -1,0 +1,316 @@
+{
+  "title": "Evidence manifest v2 test vectors",
+  "spec": "test-vectors/README.md",
+  "hash": "SHA-256 over the UTF-8 bytes of `canonical`, lowercase hex. The 32-byte digest is the on-chain commitment (datum latest_evidence_hash and Execute redeemer).",
+  "keyOrder": [
+    "createdAt",
+    "files",
+    "processInstanceId",
+    "schemaVersion",
+    "stepNumber",
+    "submittedBy",
+    "taskId"
+  ],
+  "fileKeyOrder": [
+    "fileHash",
+    "fileName",
+    "fileSize",
+    "mediaType"
+  ],
+  "vectors": [
+    {
+      "name": "one-file",
+      "description": "One file in the version 2 form.",
+      "manifest": {
+        "schemaVersion": 2,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 1,
+        "taskId": "submit_document",
+        "files": [
+          {
+            "fileName": "proposal.pdf",
+            "mediaType": "application/pdf",
+            "fileSize": 5,
+            "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+          }
+        ],
+        "createdAt": "2026-12-28T09:00:00.000Z",
+        "submittedBy": "applicant"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[{\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\"}],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}",
+      "canonicalUtf8Length": 364,
+      "manifestHash": "4697d90dc8de13f2e33e2765e5e1242adf8f87d1c70a335684488144dcadbcdd"
+    },
+    {
+      "name": "three-files",
+      "description": "Three files of different kinds, one with a Vietnamese name.",
+      "manifest": {
+        "schemaVersion": 2,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 1,
+        "taskId": "submit_document",
+        "files": [
+          {
+            "fileName": "proposal.pdf",
+            "mediaType": "application/pdf",
+            "fileSize": 5,
+            "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+          },
+          {
+            "fileName": "site photo.jpg",
+            "mediaType": "image/jpeg",
+            "fileSize": 5,
+            "fileHash": "55c64d0fcd6f9d5f7c828093857e3fdfda68478bb4e9bd24d481ef391c7804e8"
+          },
+          {
+            "fileName": "đo nhiệt độ.csv",
+            "mediaType": "text/csv",
+            "fileSize": 10,
+            "fileHash": "9687adce35b8a3b782cd883646f681d270cfd6c8634add8824f922086118c84a"
+          }
+        ],
+        "createdAt": "2026-12-28T09:00:00.000Z",
+        "submittedBy": "applicant"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[{\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\"},{\"fileHash\":\"55c64d0fcd6f9d5f7c828093857e3fdfda68478bb4e9bd24d481ef391c7804e8\",\"fileName\":\"site photo.jpg\",\"fileSize\":5,\"mediaType\":\"image/jpeg\"},{\"fileHash\":\"9687adce35b8a3b782cd883646f681d270cfd6c8634add8824f922086118c84a\",\"fileName\":\"đo nhiệt độ.csv\",\"fileSize\":10,\"mediaType\":\"text/csv\"}],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}",
+      "canonicalUtf8Length": 662,
+      "manifestHash": "922eb05a6034ab9f0034b6d90c35b5a029d0cc448f0c5871965eb1b764121069"
+    },
+    {
+      "name": "three-files-other-order",
+      "description": "The same files in another order: the order is part of the commitment.",
+      "manifest": {
+        "schemaVersion": 2,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 1,
+        "taskId": "submit_document",
+        "files": [
+          {
+            "fileName": "đo nhiệt độ.csv",
+            "mediaType": "text/csv",
+            "fileSize": 10,
+            "fileHash": "9687adce35b8a3b782cd883646f681d270cfd6c8634add8824f922086118c84a"
+          },
+          {
+            "fileName": "proposal.pdf",
+            "mediaType": "application/pdf",
+            "fileSize": 5,
+            "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+          },
+          {
+            "fileName": "site photo.jpg",
+            "mediaType": "image/jpeg",
+            "fileSize": 5,
+            "fileHash": "55c64d0fcd6f9d5f7c828093857e3fdfda68478bb4e9bd24d481ef391c7804e8"
+          }
+        ],
+        "createdAt": "2026-12-28T09:00:00.000Z",
+        "submittedBy": "applicant"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[{\"fileHash\":\"9687adce35b8a3b782cd883646f681d270cfd6c8634add8824f922086118c84a\",\"fileName\":\"đo nhiệt độ.csv\",\"fileSize\":10,\"mediaType\":\"text/csv\"},{\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\"},{\"fileHash\":\"55c64d0fcd6f9d5f7c828093857e3fdfda68478bb4e9bd24d481ef391c7804e8\",\"fileName\":\"site photo.jpg\",\"fileSize\":5,\"mediaType\":\"image/jpeg\"}],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}",
+      "canonicalUtf8Length": 662,
+      "manifestHash": "55f370d0845618e8ff94b86e73b31a78aa8530650a1784dd2f91bd80bda4f6d7"
+    },
+    {
+      "name": "two-of-three-files",
+      "description": "One file left out gives another commitment.",
+      "manifest": {
+        "schemaVersion": 2,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 1,
+        "taskId": "submit_document",
+        "files": [
+          {
+            "fileName": "proposal.pdf",
+            "mediaType": "application/pdf",
+            "fileSize": 5,
+            "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+          },
+          {
+            "fileName": "site photo.jpg",
+            "mediaType": "image/jpeg",
+            "fileSize": 5,
+            "fileHash": "55c64d0fcd6f9d5f7c828093857e3fdfda68478bb4e9bd24d481ef391c7804e8"
+          }
+        ],
+        "createdAt": "2026-12-28T09:00:00.000Z",
+        "submittedBy": "applicant"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[{\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\"},{\"fileHash\":\"55c64d0fcd6f9d5f7c828093857e3fdfda68478bb4e9bd24d481ef391c7804e8\",\"fileName\":\"site photo.jpg\",\"fileSize\":5,\"mediaType\":\"image/jpeg\"}],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}",
+      "canonicalUtf8Length": 510,
+      "manifestHash": "e620a79ed7ddf6ca0c255fa3ab1b49a48c7d50103f79811cfeb1c63809fc2ed2"
+    },
+    {
+      "name": "empty-file",
+      "description": "An empty file next to a normal one.",
+      "manifest": {
+        "schemaVersion": 2,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 3,
+        "taskId": "request_revision",
+        "files": [
+          {
+            "fileName": "proposal.pdf",
+            "mediaType": "application/pdf",
+            "fileSize": 5,
+            "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+          },
+          {
+            "fileName": "empty.txt",
+            "mediaType": "text/plain",
+            "fileSize": 0,
+            "fileHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        ],
+        "createdAt": "2026-12-28T09:00:00.000Z",
+        "submittedBy": "reviewer"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[{\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\"},{\"fileHash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"fileName\":\"empty.txt\",\"fileSize\":0,\"mediaType\":\"text/plain\"}],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":3,\"submittedBy\":\"reviewer\",\"taskId\":\"request_revision\"}",
+      "canonicalUtf8Length": 505,
+      "manifestHash": "ac37133044b83deb6a299f190dfeeaa23031b9a58512a4a1c2eb8872c27d92ad"
+    },
+    {
+      "name": "reject-by-reviewer",
+      "description": "Rejection report, submitted by the reviewer who signs first.",
+      "manifest": {
+        "schemaVersion": 2,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 3,
+        "taskId": "reject_document",
+        "files": [
+          {
+            "fileName": "reasons.txt",
+            "mediaType": "text/plain",
+            "fileSize": 17,
+            "fileHash": "f32a0581ed7e9da5adc5033af4b26b4cb6d3a76ec4962f03aa0b336b98283743"
+          }
+        ],
+        "createdAt": "2026-12-28T09:00:00.000Z",
+        "submittedBy": "reviewer"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[{\"fileHash\":\"f32a0581ed7e9da5adc5033af4b26b4cb6d3a76ec4962f03aa0b336b98283743\",\"fileName\":\"reasons.txt\",\"fileSize\":17,\"mediaType\":\"text/plain\"}],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":3,\"submittedBy\":\"reviewer\",\"taskId\":\"reject_document\"}",
+      "canonicalUtf8Length": 358,
+      "manifestHash": "6423f94253f914542509ca646c95eee1fa0543886d4572ebd9d2ea7e8aed59ce"
+    },
+    {
+      "name": "archive-record",
+      "description": "Evidence of Archive document, a task without evidence in version 1.",
+      "manifest": {
+        "schemaVersion": 2,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "stepNumber": 5,
+        "taskId": "archive_document",
+        "files": [
+          {
+            "fileName": "archive-record.json",
+            "mediaType": "application/json",
+            "fileSize": 3,
+            "fileHash": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+          }
+        ],
+        "createdAt": "2026-12-28T09:00:00.000Z",
+        "submittedBy": "archivist"
+      },
+      "canonical": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[{\"fileHash\":\"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356\",\"fileName\":\"archive-record.json\",\"fileSize\":3,\"mediaType\":\"application/json\"}],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":5,\"submittedBy\":\"archivist\",\"taskId\":\"archive_document\"}",
+      "canonicalUtf8Length": 373,
+      "manifestHash": "43c3f47e4b925dce019c69a77644849eca3836a918a24a8a3a37e51c00c3236d"
+    }
+  ],
+  "equivalents": [
+    {
+      "name": "reordered-keys",
+      "description": "Same fields in another key order, in the manifest and in each file.",
+      "input": {
+        "taskId": "submit_document",
+        "submittedBy": "applicant",
+        "stepNumber": 1,
+        "schemaVersion": 2,
+        "processInstanceId": "20d2ad0487a7b17b403575961497951125276910bf65677269210cf3",
+        "files": [
+          {
+            "mediaType": "application/pdf",
+            "fileSize": 5,
+            "fileName": "proposal.pdf",
+            "fileHash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+          },
+          {
+            "mediaType": "image/jpeg",
+            "fileSize": 5,
+            "fileName": "site photo.jpg",
+            "fileHash": "55c64d0fcd6f9d5f7c828093857e3fdfda68478bb4e9bd24d481ef391c7804e8"
+          },
+          {
+            "mediaType": "text/csv",
+            "fileSize": 10,
+            "fileName": "đo nhiệt độ.csv",
+            "fileHash": "9687adce35b8a3b782cd883646f681d270cfd6c8634add8824f922086118c84a"
+          }
+        ],
+        "createdAt": "2026-12-28T09:00:00.000Z"
+      },
+      "canonicalizesTo": "three-files"
+    }
+  ],
+  "rejected": [
+    {
+      "name": "pretty-printed",
+      "reason": "not canonical",
+      "text": "{\n  \"createdAt\": \"2026-12-28T09:00:00.000Z\",\n  \"files\": [\n    {\n      \"fileHash\": \"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\n      \"fileName\": \"proposal.pdf\",\n      \"fileSize\": 5,\n      \"mediaType\": \"application/pdf\"\n    },\n    {\n      \"fileHash\": \"55c64d0fcd6f9d5f7c828093857e3fdfda68478bb4e9bd24d481ef391c7804e8\",\n      \"fileName\": \"site photo.jpg\",\n      \"fileSize\": 5,\n      \"mediaType\": \"image/jpeg\"\n    },\n    {\n      \"fileHash\": \"9687adce35b8a3b782cd883646f681d270cfd6c8634add8824f922086118c84a\",\n      \"fileName\": \"đo nhiệt độ.csv\",\n      \"fileSize\": 10,\n      \"mediaType\": \"text/csv\"\n    }\n  ],\n  \"processInstanceId\": \"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\n  \"schemaVersion\": 2,\n  \"stepNumber\": 1,\n  \"submittedBy\": \"applicant\",\n  \"taskId\": \"submit_document\"\n}"
+    },
+    {
+      "name": "extra-field-in-file",
+      "reason": "not canonical",
+      "text": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[{\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\",\"note\":\"x\"},{\"fileHash\":\"55c64d0fcd6f9d5f7c828093857e3fdfda68478bb4e9bd24d481ef391c7804e8\",\"fileName\":\"site photo.jpg\",\"fileSize\":5,\"mediaType\":\"image/jpeg\"},{\"fileHash\":\"9687adce35b8a3b782cd883646f681d270cfd6c8634add8824f922086118c84a\",\"fileName\":\"đo nhiệt độ.csv\",\"fileSize\":10,\"mediaType\":\"text/csv\"}],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "no-files",
+      "reason": "at least one file",
+      "text": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "files-missing",
+      "reason": "files must be a list",
+      "text": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "same-file-twice",
+      "reason": "the same content is listed twice",
+      "text": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[{\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\"},{\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"copy.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\"}],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "file-hash-short",
+      "reason": "fileHash format",
+      "text": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[{\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b982\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\"}],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "file-size-negative",
+      "reason": "fileSize range",
+      "text": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[{\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":-1,\"mediaType\":\"application/pdf\"}],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "empty-file-name",
+      "reason": "fileName must not be empty",
+      "text": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[{\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"\",\"fileSize\":5,\"mediaType\":\"application/pdf\"}],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "step-zero",
+      "reason": "stepNumber range",
+      "text": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[{\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\"},{\"fileHash\":\"55c64d0fcd6f9d5f7c828093857e3fdfda68478bb4e9bd24d481ef391c7804e8\",\"fileName\":\"site photo.jpg\",\"fileSize\":5,\"mediaType\":\"image/jpeg\"},{\"fileHash\":\"9687adce35b8a3b782cd883646f681d270cfd6c8634add8824f922086118c84a\",\"fileName\":\"đo nhiệt độ.csv\",\"fileSize\":10,\"mediaType\":\"text/csv\"}],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":0,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "unknown-task",
+      "reason": "not a task of the model",
+      "text": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[{\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\"},{\"fileHash\":\"55c64d0fcd6f9d5f7c828093857e3fdfda68478bb4e9bd24d481ef391c7804e8\",\"fileName\":\"site photo.jpg\",\"fileSize\":5,\"mediaType\":\"image/jpeg\"},{\"fileHash\":\"9687adce35b8a3b782cd883646f681d270cfd6c8634add8824f922086118c84a\",\"fileName\":\"đo nhiệt độ.csv\",\"fileSize\":10,\"mediaType\":\"text/csv\"}],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"pay_invoice\"}"
+    },
+    {
+      "name": "depositor-as-submitter",
+      "reason": "not a role of the model",
+      "text": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[{\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\"},{\"fileHash\":\"55c64d0fcd6f9d5f7c828093857e3fdfda68478bb4e9bd24d481ef391c7804e8\",\"fileName\":\"site photo.jpg\",\"fileSize\":5,\"mediaType\":\"image/jpeg\"},{\"fileHash\":\"9687adce35b8a3b782cd883646f681d270cfd6c8634add8824f922086118c84a\",\"fileName\":\"đo nhiệt độ.csv\",\"fileSize\":10,\"mediaType\":\"text/csv\"}],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":2,\"stepNumber\":1,\"submittedBy\":\"depositor\",\"taskId\":\"submit_document\"}"
+    },
+    {
+      "name": "schema-version-3",
+      "reason": "unknown version",
+      "text": "{\"createdAt\":\"2026-12-28T09:00:00.000Z\",\"files\":[{\"fileHash\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\",\"fileName\":\"proposal.pdf\",\"fileSize\":5,\"mediaType\":\"application/pdf\"},{\"fileHash\":\"55c64d0fcd6f9d5f7c828093857e3fdfda68478bb4e9bd24d481ef391c7804e8\",\"fileName\":\"site photo.jpg\",\"fileSize\":5,\"mediaType\":\"image/jpeg\"},{\"fileHash\":\"9687adce35b8a3b782cd883646f681d270cfd6c8634add8824f922086118c84a\",\"fileName\":\"đo nhiệt độ.csv\",\"fileSize\":10,\"mediaType\":\"text/csv\"}],\"processInstanceId\":\"20d2ad0487a7b17b403575961497951125276910bf65677269210cf3\",\"schemaVersion\":3,\"stepNumber\":1,\"submittedBy\":\"applicant\",\"taskId\":\"submit_document\"}"
+    }
+  ]
+}

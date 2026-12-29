@@ -9,11 +9,12 @@ export interface DbTransition {
   fromState?: string | null;
   toState?: string;
   role?: string;
+  signers?: string[];
   feeLovelace?: string | null;
   blockHeight: number;
   blockTime: string;
   evidenceHash: string | null;
-  evidence: { stored: boolean; status: "stored" | "confirmed" | "orphaned" | null; fileName: string | null; byteLength: number | null } | null;
+  evidence: { stored: boolean; status: "stored" | "confirmed" | "orphaned" | null; files: Array<{ fileName: string; fileHash: string; byteLength: number }> } | null;
   lastCheck: { result: EvidenceCheck["status"]; checkedAt: string } | null;
   /** Blocks from this transaction's block to the tip seen at the last sync, its own block included. */
   depth?: number | null;
@@ -41,7 +42,12 @@ export interface DbProcessSummary {
   currentState: string;
   currentStep: number;
   currentTxHash: string;
-  status: "active" | "archived";
+  /** finished: in an end state, deposit still locked. closed: token burned, deposit returned. cancelled: the same, but before an end state. */
+  status: "active" | "finished" | "closed" | "cancelled";
+  /** False for processes of the first contract version, which has no closing step. */
+  closable: boolean;
+  /** Which of our validators the process id was derived from. Null until the next sync. */
+  validator: "v1" | "v2" | "unknown" | null;
   updatedAt: string;
   syncedAt: string | null;
   roles: Record<string, string>;
@@ -60,6 +66,7 @@ export interface SyncResult {
 }
 
 export interface IntegrityReport {
+  validator: "v1" | "v2" | "unknown";
   commitments: number;
   verified: number;
   failed: number;

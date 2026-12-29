@@ -1,17 +1,17 @@
 import type { EvidenceManifest } from "../domain/types";
-import { canonicalizeManifest } from "./hash";
+import { canonicalizeManifest, manifestFiles } from "./hash";
 
 /**
  * Off-chain home for evidence files and their manifests. The chain holds only the manifest hash.
  *
  * Objects are content-addressed by SHA-256: manifests by the manifest hash committed on-chain,
- * files by `manifest.fileHash`. Nothing a store returns is trusted; callers re-hash it
+ * files by the hashes the manifest lists. Nothing a store returns is trusted; callers re-hash it
  * (see `verifyStoredEvidence` and `CardanoGateway.attachEvidence`).
  */
 export interface EvidenceStore {
   readonly label: string;
-  /** Stores the file and its canonical manifest. Gateways call this before signing a transaction. */
-  putEvidence(input: { file: Blob; manifest: EvidenceManifest; manifestHash: string }): Promise<void>;
+  /** Stores the files (in manifest order) and their canonical manifest. Gateways call this before signing a transaction. */
+  putEvidence(input: { files: Blob[]; manifest: EvidenceManifest; manifestHash: string }): Promise<void>;
   /** Raw manifest bytes exactly as hashed for the on-chain commitment, or null if absent. */
   getManifestBytes(manifestHash: string): Promise<Uint8Array | null>;
   getFile(fileHash: string): Promise<Blob | null>;
@@ -56,8 +56,10 @@ export class HttpEvidenceStore implements EvidenceStore {
     }
   }
 
-  async putEvidence({ file, manifest, manifestHash }: { file: Blob; manifest: EvidenceManifest; manifestHash: string }) {
-    await this.put(`blobs/${manifest.fileHash}`, file, "application/octet-stream");
+  async putEvidence({ files, manifest, manifestHash }: { files: Blob[]; manifest: EvidenceManifest; manifestHash: string }) {
+    for (const [index, entry] of manifestFiles(manifest).entries()) {
+      await this.put(`blobs/${entry.fileHash}`, files[index], "application/octet-stream");
+    }
     // Store the canonical bytes, not a re-serialisation, so the stored manifest hashes to the commitment.
     await this.put(`manifests/${manifestHash}`, encoder.encode(canonicalizeManifest(manifest)), "application/json");
   }
@@ -90,7 +92,7 @@ const KEY_PREFIX = "bpmn-cardano-monitor.evidence.";
 export class LocalEvidenceStore implements EvidenceStore {
   readonly label = "browser local storage";
 
-  async putEvidence({ manifest, manifestHash }: { file: Blob; manifest: EvidenceManifest; manifestHash: string }) {
+  async putEvidence({ manifest, manifestHash }: { files: Blob[]; manifest: EvidenceManifest; manifestHash: string }) {
     localStorage.setItem(`${KEY_PREFIX}${manifestHash}`, canonicalizeManifest(manifest));
   }
 
@@ -108,8 +110,8 @@ export class MemoryEvidenceStore implements EvidenceStore {
   readonly manifests = new Map<string, Uint8Array>();
   readonly files = new Map<string, Blob>();
 
-  async putEvidence({ file, manifest, manifestHash }: { file: Blob; manifest: EvidenceManifest; manifestHash: string }) {
-    this.files.set(manifest.fileHash, file);
+  async putEvidence({ files, manifest, manifestHash }: { files: Blob[]; manifest: EvidenceManifest; manifestHash: string }) {
+    manifestFiles(manifest).forEach((entry, index) => this.files.set(entry.fileHash, files[index]));
     this.manifests.set(manifestHash, encoder.encode(canonicalizeManifest(manifest)));
   }
 

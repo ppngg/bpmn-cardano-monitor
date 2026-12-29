@@ -1,43 +1,27 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { stateLabels } from "../domain/process";
 import type { ExecutionRecord } from "../domain/types";
 import type { ProcessGateway } from "../chain/gateway";
-import { verifyStoredEvidence, type EvidenceCheck } from "../evidence/verify";
+import { checkRecord } from "../evidence/check-record";
+import type { EvidenceCheck } from "../evidence/verify";
 import { DatabaseDisabledError, ProcessDatabaseApi, type DbProcess, type IntegrityReport } from "../evidence/api";
 
 const shortHash = (value: string) => `${value.slice(0, 9)}…${value.slice(-6)}`;
 
 type CheckState = EvidenceCheck | "checking";
 
-const statusText: Record<EvidenceCheck["status"], { label: string; tone: "ok" | "bad" | "warn" }> = {
+export const statusText: Record<EvidenceCheck["status"], { label: string; tone: "ok" | "bad" | "warn" }> = {
   verified: { label: "Evidence verified", tone: "ok" },
   manifest_mismatch: { label: "Manifest tampered", tone: "bad" },
   manifest_invalid: { label: "Manifest invalid", tone: "bad" },
   binding_mismatch: { label: "Wrong step binding", tone: "bad" },
   file_mismatch: { label: "File tampered", tone: "bad" },
+  archive_record_mismatch: { label: "Archive record incomplete", tone: "bad" },
   manifest_missing: { label: "Manifest missing", tone: "warn" },
   file_missing: { label: "File missing", tone: "warn" },
   store_unavailable: { label: "Store offline", tone: "warn" },
   error: { label: "Check failed", tone: "warn" },
 };
-
-async function checkRecord(gateway: ProcessGateway, record: ExecutionRecord): Promise<EvidenceCheck> {
-  const failed = (summary: string, onChainSource = "unavailable"): EvidenceCheck =>
-    ({ status: "error", summary, onChainHash: "", onChainSource, checkedAt: new Date().toISOString() });
-  let commitment;
-  try {
-    commitment = await gateway.getEvidenceCommitment(record);
-  } catch (error) {
-    return failed(`Could not read the on-chain commitment: ${error instanceof Error ? error.message : "unknown error"}`);
-  }
-  if (!commitment.hash) return failed("The ledger records no evidence commitment for this step.", commitment.source);
-  return verifyStoredEvidence({
-    store: gateway.evidenceStore,
-    onChainHash: commitment.hash,
-    onChainSource: commitment.source,
-    expected: { instanceId: record.instanceId, step: record.step, taskId: record.taskId },
-  });
-}
 
 function CheckResult({ check }: { check: EvidenceCheck }) {
   const { label, tone } = statusText[check.status];
@@ -47,10 +31,9 @@ function CheckResult({ check }: { check: EvidenceCheck }) {
     <dl>
       {check.onChainHash && <><dt>On-chain</dt><dd><code>{check.onChainHash}</code></dd></>}
       {check.manifestHash && <><dt>Manifest</dt><dd><code className={check.manifestHash === check.onChainHash ? "match" : "differ"}>{check.manifestHash}</code></dd></>}
-      {check.expectedFileHash && <><dt>File (manifest)</dt><dd><code>{check.expectedFileHash}</code></dd></>}
-      {check.fileHash && <><dt>File (recomputed)</dt><dd><code className={check.fileHash === check.expectedFileHash ? "match" : "differ"}>{check.fileHash}</code></dd></>}
+      {check.files?.map((file) => <Fragment key={file.fileHash}><dt>{file.fileName}</dt><dd><code>{file.fileHash}</code>
+        {file.status === "missing" ? <b className="failed"> missing</b> : file.actualHash !== file.fileHash ? <> now <code className="differ">{file.actualHash}</code></> : <b className="confirmed"> ✓</b>}</dd></Fragment>)}
     </dl>
-    {check.fileUrl && <a href={check.fileUrl} download={check.manifest?.fileName}>Open {check.manifest?.fileName ?? "evidence"}</a>}
   </div>;
 }
 
@@ -98,10 +81,6 @@ function DbBadge({ db, txHash }: { db: DbState; txHash: string }) {
   </span>;
 }
 
-function revoke(check: CheckState | undefined) {
-  if (check && check !== "checking" && check.fileUrl) URL.revokeObjectURL(check.fileUrl);
-}
-
 export function History({ records, gateway }: { records: ExecutionRecord[]; gateway: ProcessGateway }) {
   const [checks, setChecks] = useState<Record<string, CheckState>>({});
   const withEvidence = records.filter((record) => record.evidenceManifestHash);
@@ -146,15 +125,15 @@ export function History({ records, gateway }: { records: ExecutionRecord[]; gate
     }
   }
 
-  // Results belong to one ledger view; drop them (and their object URLs) when the gateway changes.
+  // Results belong to one ledger view; drop them when the gateway changes.
   useEffect(() => {
-    setChecks((current) => { Object.values(current).forEach(revoke); return {}; });
+    setChecks({});
   }, [gateway]);
 
   async function verify(record: ExecutionRecord) {
     setChecks((current) => ({ ...current, [record.txHash]: "checking" }));
-    const result = await checkRecord(gateway, record);
-    setChecks((current) => { revoke(current[record.txHash]); return { ...current, [record.txHash]: result }; });
+    const result = await checkRecord(gateway, record, records);
+    setChecks((current) => ({ ...current, [record.txHash]: result }));
     // Log the outcome for the audit trail; the check itself never depends on the database.
     if (processId) {
       await database.recordVerification(record.txHash, result, network).catch(() => null);
@@ -191,14 +170,14 @@ export function History({ records, gateway }: { records: ExecutionRecord[]; gate
           <div className="timeline-marker">{record.step}</div>
           <div className="timeline-content">
             <div className="timeline-title"><strong>{record.taskLabel}</strong><span className="status"><i /> Confirmed</span></div>
-            <p>{record.fromState ? `${stateLabels[record.fromState]} → ` : ""}{stateLabels[record.toState]} · {record.role}</p>
+            <p>{record.taskId === "close_process" || record.taskId === "cancel_process" ? `${record.taskId === "cancel_process" ? `Stopped while ${stateLabels[record.toState].toLowerCase()}. ` : ""}Token burned, deposit returned` : <>{record.fromState ? `${stateLabels[record.fromState]} → ` : ""}{stateLabels[record.toState]}</>} · {(record.signers ?? [record.role]).join(" and ")}</p>
             <div className="hash-row">
               <code>{shortHash(record.txHash)}</code>
               {record.evidenceManifestHash && <code className="evidence">evidence {shortHash(record.evidenceManifestHash)}</code>}
               <DbBadge db={db} txHash={record.txHash} />
               {record.evidenceManifestHash && <button className="verify-button" disabled={check === "checking"} onClick={() => void verify(record)}>{check === "checking" ? "Verifying…" : check ? "Re-verify" : "Verify evidence"}</button>}
             </div>
-            {record.actorKeyHash && <p className="mono">signer {shortHash(record.actorKeyHash)}{record.blockHeight != null ? ` · block ${record.blockHeight}` : ""}</p>}
+            {record.actorKeyHash && <p className="mono">{(record.signers?.length ?? 1) > 1 ? "first signer" : "signer"} {shortHash(record.actorKeyHash)}{record.blockHeight != null ? ` · block ${record.blockHeight}` : ""}</p>}
             {record.evidenceManifestHash && !record.evidenceManifest && !check && <p className="evidence-missing">Manifest not found in the evidence store; only its hash is on-chain.</p>}
             {check && check !== "checking" && <CheckResult check={check} />}
             <time>{new Date(record.confirmedAt).toLocaleString()}</time>

@@ -9,6 +9,8 @@ import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import definition from "../src/domain/transitions.json" with { type: "json" };
+import previous from "../src/domain/transitions-v1.json" with { type: "json" };
 
 export const MODELS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "models");
 
@@ -30,7 +32,7 @@ export const BPMN_NAMESPACE = "http://www.omg.org/spec/BPMN/20100524/MODEL";
 export const EXTENSION_NAMESPACE = "https://process-ledger.example/bpmn/1";
 
 /**
- * Reader for the supported BPMN subset (docs/supported-bpmn.md). It reads either a process model
+ * Reader for the supported BPMN subset (md-files/supported-bpmn.md). It reads either a process model
  * (a process whose lanes are the roles) or a choreography model (choreography tasks between
  * participants; the initiating participant is the role that signs the task's transaction). It
  * works for any model in the subset, whatever prefixes the modeller chose: the BPMN and extension prefixes are resolved
@@ -71,6 +73,7 @@ export function parseBpmn(xml) {
       taskId: pl(a, "taskId"),
       from: pl(a, "fromState"),
       to: pl(a, "toState"),
+      coSigners: (pl(a, "coSigners") ?? "").split(/\s+/).filter(Boolean),
       evidenceRequired: evidence === "true",
       evidenceAttribute: evidence,
     };
@@ -113,7 +116,7 @@ export function parseBpmn(xml) {
 }
 
 /**
- * The BPMN subset this prototype supports (docs/supported-bpmn.md). Anything else inside the
+ * The BPMN subset this prototype supports (md-files/supported-bpmn.md). Anything else inside the
  * process is reported, because the validator could not enforce it.
  */
 export const SUPPORTED_ELEMENTS = new Set([
@@ -131,6 +134,34 @@ function subsetProblems(model) {
   const supported = model.kind === "choreography" ? SUPPORTED_CHOREOGRAPHY_ELEMENTS : SUPPORTED_ELEMENTS;
   return (model.elements ?? []).filter((element) => !supported.has(element))
     .map((element) => `BPMN element ${element} is outside the supported subset.`);
+}
+
+/** Every role that must sign the task: the initiating role first, then the co-signers. */
+export const signersOf = (task) => [task.role, ...(task.coSigners ?? [])];
+
+/**
+ * Rules for tasks that need more than one signature (`pl:coSigners`, role names separated by
+ * spaces): each co-signer is another role of the model. In a choreography it must also take part
+ * in the task and receive a message from the initiator, or it could not know what to sign.
+ */
+function coSignerProblems(model) {
+  const problems = [];
+  const roles = new Map((model.kind === "choreography" ? model.participants : model.lanes).map((x) => [x["pl:role"], x.id]));
+  for (const task of model.tasks) {
+    const where = `Task ${task.elementId}`;
+    const signers = signersOf(task);
+    if (new Set(signers).size !== signers.length) problems.push(`${where} names a signer twice.`);
+    for (const role of task.coSigners ?? []) {
+      if (!roles.has(role)) { problems.push(`${where}: co-signer ${role} is not a role of the model.`); continue; }
+      if (model.kind !== "choreography" || role === task.role) continue;
+      const participant = roles.get(role);
+      if (!task.participantRefs.includes(participant)) problems.push(`${where}: co-signer ${role} does not take part in the task.`);
+      else if (!task.messageFlowRefs.some((id) => model.messageFlows.some((flow) => flow.id === id && flow.source === task.initiator && flow.target === participant))) {
+        problems.push(`${where}: co-signer ${role} receives no message from the initiator.`);
+      }
+    }
+  }
+  return problems;
 }
 
 /**
@@ -187,7 +218,7 @@ export function choreographyProblems(model) {
  * and evidence rule, and every path task → (gateway →) task chains the states correctly.
  */
 export function checkModel(model, transitions) {
-  const problems = [...subsetProblems(model), ...choreographyProblems(model)];
+  const problems = [...subsetProblems(model), ...choreographyProblems(model), ...coSignerProblems(model)];
   if ((model.starts ?? []).length !== 1) problems.push(`The process needs exactly one start event; it has ${(model.starts ?? []).length}.`);
   const byTask = new Map(model.tasks.map((task) => [task.taskId, task]));
   for (const t of transitions) {
@@ -196,6 +227,7 @@ export function checkModel(model, transitions) {
     for (const key of ["from", "to", "role", "evidenceRequired"]) {
       if (task[key] !== t[key]) problems.push(`Task ${t.taskId}: BPMN ${key} is ${task[key]}, the implementation says ${t[key]}.`);
     }
+    if (signersOf(task).join() !== t.signers.join()) problems.push(`Task ${t.taskId}: BPMN signers are ${signersOf(task).join(", ")}, the implementation says ${t.signers.join(", ")}.`);
   }
   for (const task of model.tasks) {
     if (!transitions.some((t) => t.taskId === task.taskId)) problems.push(`BPMN task ${task.elementId} (${task.taskId}) is not implemented.`);
@@ -236,7 +268,7 @@ const SNAKE = /^[a-z][a-z0-9_]*$/;
  * duplicate tasks, unreachable states or tasks, and states from which no end can be reached.
  */
 export function compileModel(model) {
-  const problems = [...subsetProblems(model), ...choreographyProblems(model)];
+  const problems = [...subsetProblems(model), ...choreographyProblems(model), ...coSignerProblems(model)];
   if (!model.modelId) problems.push("The process has no pl:modelId.");
   if (model.starts.length !== 1) problems.push(`The process needs exactly one start event; it has ${model.starts.length}.`);
   if (!model.ends.length) problems.push("The process needs at least one end event.");
@@ -265,7 +297,7 @@ export function compileModel(model) {
 
   const transitions = model.tasks.filter((task) => task.taskId && task.from && task.to).map((task) => ({
     taskId: task.taskId, label: task.name ?? task.taskId, from: task.from, to: task.to,
-    role: task.role, evidenceRequired: task.evidenceRequired,
+    role: task.role, signers: signersOf(task), evidenceRequired: task.evidenceRequired,
   }));
   const states = [...new Set([initialState, ...transitions.flatMap((t) => [t.from, t.to]), ...terminalStates].filter(Boolean))];
 
@@ -297,12 +329,19 @@ export function compileModel(model) {
   return { modelId: model.modelId, processId: model.processId, name: model.name, initialState, terminalStates, states, roles, transitions, problems };
 }
 
+/**
+ * The implemented table a model file is checked against. Files of the first contract version
+ * stay in models/ because older processes on the chain carry their hashes.
+ */
+export const implementedTransitions = (entry) => (entry.current ? definition : previous).transitions;
+
 export async function loadModels(dir = MODELS_DIR) {
   const names = (await readdir(dir).catch(() => [])).filter((name) => name.endsWith(".bpmn")).sort();
   return Promise.all(names.map(async (name) => {
     const bytes = await readFile(join(dir, name));
     const model = parseBpmn(bytes.toString("utf8"));
-    return { file: `models/${name}`, bytes, hash: createHash("sha256").update(bytes).digest("hex"), model };
+    const file = `models/${name}`;
+    return { file, current: file === definition.modelFile, bytes, hash: createHash("sha256").update(bytes).digest("hex"), model };
   }));
 }
 
@@ -322,9 +361,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && pro
   if (compiled.problems.length) { console.error(`${compiled.problems.length} problem(s):\n  ${compiled.problems.join("\n  ")}`); process.exit(1); }
   console.error(`${file}: ${compiled.transitions.length} tasks, ${compiled.states.length} states, ${compiled.roles.length} roles, no problems.`);
 } else if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const { transitions } = (await import("../src/domain/transitions.json", { with: { type: "json" } })).default;
   for (const entry of await loadModels()) {
-    const problems = checkModel(entry.model, transitions);
-    console.log(`${entry.file}\n  model id:   ${entry.model.modelId}\n  model hash: ${entry.hash}\n  check:      ${problems.length ? problems.join("\n              ") : "consistent with the implemented transitions"}`);
+    const problems = checkModel(entry.model, implementedTransitions(entry));
+    console.log(`${entry.file}\n  model id:   ${entry.model.modelId}\n  model hash: ${entry.hash}\n  check:      ${problems.length ? problems.join("\n              ") : entry.current ? "consistent with the implemented transitions" : "consistent with the first contract version (older processes)"}`);
   }
 }

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compileModel, MODELS_DIR, parseBpmn } from "./bpmn-model.mjs";
 import definition from "../src/domain/transitions.json" with { type: "json" };
+import first from "../src/domain/transitions-v1.json" with { type: "json" };
 
 const read = (file) => readFile(join(MODELS_DIR, file), "utf8");
 const snake = (name) => name.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
@@ -15,18 +16,18 @@ async function aikenTable() {
   const source = await readFile(join(MODELS_DIR, "..", "onchain", "lib", "process", "transition.ak"), "utf8");
   const fn = (name) => source.match(new RegExp(`pub fn ${name}\\b[\\s\\S]*?\\n}`))[0];
   const next = [...fn("next_state").matchAll(/\((\w+), (\w+)\) -> Some\((\w+)\)/g)].map(([, from, task, to]) => ({ from: snake(from), taskId: snake(task), to: snake(to) }));
-  const signer = Object.fromEntries([...fn("required_signer").matchAll(/(\w+) -> (\w+)/g)].map(([, task, role]) => [snake(task), role]));
+  const signers = Object.fromEntries([...fn("required_signers").matchAll(/(\w+) -> \[([^\]]+)\]/g)].map(([, task, list]) => [snake(task), list.split(",").map((item) => item.trim().replace("datum.", ""))]));
   const evidence = new Set([...fn("requires_evidence").matchAll(/(\w+) -> True/g)].map(([, task]) => snake(task)));
-  return next.map((t) => ({ ...t, role: signer[t.taskId], evidenceRequired: evidence.has(t.taskId) }));
+  return next.map((t) => ({ ...t, signers: signers[t.taskId], evidenceRequired: evidence.has(t.taskId) }));
 }
 
-const key = (t) => `${t.taskId}:${t.from}>${t.to}:${t.role}:${t.evidenceRequired}`;
+const key = (t) => `${t.taskId}:${t.from}>${t.to}:${t.signers}:${t.evidenceRequired}`;
 
 describe("BPMN compiler", () => {
   it("compiles the deployed model to exactly the app's and the validator's tables", async () => {
-    const compiled = compileModel(parseBpmn(await read("document-approval-v1.bpmn")));
+    const compiled = compileModel(parseBpmn(await read("document-approval-choreography-v2.bpmn")));
     expect(compiled.problems).toEqual([]);
-    expect(compiled).toMatchObject({ modelId: "document-approval-v1", initialState: "draft", terminalStates: ["archived"],
+    expect(compiled).toMatchObject({ modelId: "document-approval-choreography-v2", initialState: "draft", terminalStates: ["archived", "rejected", "withdrawn"],
       roles: ["applicant", "reviewer", "manager", "archivist"] });
     expect(compiled.transitions).toEqual(definition.transitions);
     expect(compiled.transitions.map(key).sort()).toEqual((await aikenTable()).map(key).sort());
@@ -72,13 +73,13 @@ describe("BPMN compiler", () => {
     expect(problems).toMatch(/Task_place_order is not on any path from the start event/);
   });
 
-  it("compiles the choreography version of the deployed model to the same tables", async () => {
-    const compiled = compileModel(parseBpmn(await read("document-approval-choreography-v1.bpmn")));
-    expect(compiled.problems).toEqual([]);
-    expect(compiled).toMatchObject({ modelId: "document-approval-choreography-v1", initialState: "draft", terminalStates: ["archived"],
-      roles: ["applicant", "reviewer", "manager", "archivist"] });
-    expect(compiled.transitions).toEqual(definition.transitions);
-    expect(compiled.transitions.map(key).sort()).toEqual((await aikenTable()).map(key).sort());
+  it("still compiles both models of the first contract version to its table", async () => {
+    for (const modelId of ["document-approval-v1", "document-approval-choreography-v1"]) {
+      const compiled = compileModel(parseBpmn(await read(`${modelId}.bpmn`)));
+      expect(compiled.problems).toEqual([]);
+      expect(compiled).toMatchObject({ modelId, terminalStates: ["archived"], roles: ["applicant", "reviewer", "manager", "archivist"] });
+      expect(compiled.transitions).toEqual(first.transitions);
+    }
   });
 
   it("takes the signing role of a choreography task from its initiating participant", async () => {
@@ -87,6 +88,14 @@ describe("BPMN compiler", () => {
     const approve = model.tasks.find((t) => t.taskId === "approve_document");
     expect(approve).toMatchObject({ role: "manager", initiator: "Participant_manager",
       participantRefs: ["Participant_manager", "Participant_archivist"], messageFlowRefs: ["MessageFlow_approve"] });
+  });
+
+  it("reads the second signature of a task from pl:coSigners and checks it", async () => {
+    const original = await read("document-approval-choreography-v2.bpmn");
+    expect(parseBpmn(original).tasks.filter((t) => t.coSigners?.length).map((t) => [t.taskId, t.role, t.coSigners]).sort()).toEqual([
+      ["approve_document", "reviewer", ["manager"]], ["archive_document", "archivist", ["manager"]], ["reject_document", "reviewer", ["manager"]]]);
+    expect(original).toContain('pl:coSigners="manager"');
+    expect(compileModel(parseBpmn(original.replace('pl:coSigners="manager"', 'pl:coSigners="auditor"'))).problems.join("\n")).toMatch(/auditor/);
   });
 
   it("reports choreography tasks that break the choreography rules", async () => {

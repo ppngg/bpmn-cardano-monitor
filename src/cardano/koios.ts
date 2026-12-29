@@ -210,7 +210,36 @@ export class BrowserKoiosClient {
         _bytecode: true,
       }));
     }
-    return results;
+    const found = new Set(results.map((tx) => tx.tx_hash));
+    const missing = txHashes.filter((hash) => !found.has(hash));
+    return missing.length ? [...results, ...await this.txInfoFromOutputs(missing)] : results;
+  }
+
+  /**
+   * The same rows from `tx_utxos` (inputs and outputs) and `utxo_info` (datums and block). Since
+   * Preview entered the Dijkstra era (2026-12-28), Koios `tx_info` returns no row for newer
+   * transactions, while these two endpoints do. Transactions Koios does not know stay left out.
+   */
+  private async txInfoFromOutputs(txHashes: string[], batchSize = 40): Promise<KoiosTxInfo[]> {
+    const txs: KoiosTxInfo[] = [];
+    for (let offset = 0; offset < txHashes.length; offset += batchSize) {
+      txs.push(...await this.post<KoiosTxInfo[]>("tx_utxos", { _tx_hashes: txHashes.slice(offset, offset + batchSize) }));
+    }
+    const refs = txs.flatMap((tx) => (tx.outputs ?? []).map((output) => `${tx.tx_hash}#${output.tx_index}`));
+    const details = new Map<string, KoiosTxOutput & { block_height?: number; block_time?: number }>();
+    for (let offset = 0; offset < refs.length; offset += batchSize) {
+      const rows = await this.post<Array<KoiosTxOutput & { block_height?: number; block_time?: number }>>(
+        "utxo_info", { _utxo_refs: refs.slice(offset, offset + batchSize), _extended: true });
+      for (const row of rows) details.set(`${row.tx_hash}#${row.tx_index}`, row);
+    }
+    return txs.map((tx) => {
+      const outputs = (tx.outputs ?? []).map((output) => {
+        const detail = details.get(`${tx.tx_hash}#${output.tx_index}`);
+        return { ...output, datum_hash: detail?.datum_hash, inline_datum: detail?.inline_datum, reference_script: detail?.reference_script };
+      });
+      const block = (tx.outputs ?? []).map((output) => details.get(`${tx.tx_hash}#${output.tx_index}`)).find((detail) => detail?.block_height != null);
+      return { tx_hash: tx.tx_hash, block_height: block?.block_height ?? null, block_time: block?.block_time, inputs: tx.inputs, outputs };
+    });
   }
 
   async evaluateTx(
@@ -264,11 +293,8 @@ export class BrowserKoiosClient {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       // A failed poll (rate limit, dropped connection) is not a failed transaction: keep polling.
-      const transactions = await this.post<Array<{ tx_hash?: string; block_height?: number | null }>>(
-        "tx_info",
-        { _tx_hashes: [txHash], _inputs: false, _metadata: false, _assets: false, _withdrawals: false, _certs: false, _scripts: false, _bytecode: false },
-      ).catch(() => []);
-      if (transactions.some((transaction) => transaction.tx_hash === txHash && transaction.block_height != null)) return;
+      const rows = await this.post<Array<{ tx_hash?: string; num_confirmations?: number | null }>>("tx_status", { _tx_hashes: [txHash] }).catch(() => []);
+      if (rows.some((row) => row.tx_hash === txHash && row.num_confirmations != null)) return;
       await new Promise((resolve) => setTimeout(resolve, pollMs));
     }
     throw new Error(`Transaction ${txHash} was not confirmed within ${Math.round(timeoutMs / 1000)} seconds.`);

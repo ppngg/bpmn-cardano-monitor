@@ -5,7 +5,7 @@
  *   npm run evidence:tamper -- <policy-id> [--network devkit] [--out TAMPER_EXPERIMENT.md]
  *
  * Copies the real evidence (EVIDENCE_DIR, default ./evidence-data) and a fresh chain read into
- * throwaway databases, applies 10 attacks one at a time, and reports whether each was detected.
+ * throwaway databases, applies 10 attacks one at a time (11 when a step has several files), and reports whether each was detected.
  * The live database and evidence folder are not modified. DATABASE_URL must belong to a user that
  * may CREATE DATABASE (the default postgres user can); temporary databases are dropped afterwards.
  */

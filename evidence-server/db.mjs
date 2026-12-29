@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { depthOf } from "./confirmation.mjs";
+import { manifestFiles } from "./manifest.mjs";
 
 const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "migrations");
 const hex = (value) => Buffer.from(value, "hex");
@@ -67,21 +68,28 @@ export function createDatabase(connectionString) {
       await pool.query("SELECT 1");
     },
 
-    /** Records a stored manifest and its file. Idempotent: the same bytes give the same rows. */
-    async insertManifest({ manifestHash, canonicalBytes, manifest, storageKey }) {
+    /** Records a stored manifest and its files. Idempotent: the same bytes give the same rows. */
+    async insertManifest({ manifestHash, canonicalBytes, manifest }) {
       await transaction(async (client) => {
         await client.query(
-          `INSERT INTO evidence_files (file_hash, byte_length, media_type, storage_key)
-           VALUES ($1, $2, $3, $4) ON CONFLICT (file_hash) DO NOTHING`,
-          [hex(manifest.fileHash), manifest.fileSize, manifest.mediaType, storageKey],
-        );
-        await client.query(
           `INSERT INTO evidence_manifests (manifest_hash, canonical_bytes, manifest_json, schema_version,
-             instance_id, step_number, task_id, submitted_by, file_hash, original_file_name)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (manifest_hash) DO NOTHING`,
+             instance_id, step_number, task_id, submitted_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (manifest_hash) DO NOTHING`,
           [hex(manifestHash), canonicalBytes, manifest, manifest.schemaVersion, manifest.processInstanceId,
-            manifest.stepNumber, manifest.taskId, manifest.submittedBy, hex(manifest.fileHash), manifest.fileName],
+            manifest.stepNumber, manifest.taskId, manifest.submittedBy],
         );
+        for (const [position, file] of manifestFiles(manifest).entries()) {
+          await client.query(
+            `INSERT INTO evidence_files (file_hash, byte_length, media_type, storage_key)
+             VALUES ($1, $2, $3, $4) ON CONFLICT (file_hash) DO NOTHING`,
+            [hex(file.fileHash), file.fileSize, file.mediaType, `blobs/${file.fileHash}`],
+          );
+          await client.query(
+            `INSERT INTO evidence_manifest_files (manifest_hash, position, file_hash, file_name, media_type)
+             VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
+            [hex(manifestHash), position, hex(file.fileHash), file.fileName, file.mediaType],
+          );
+        }
       });
     },
 
@@ -96,13 +104,13 @@ export function createDatabase(connectionString) {
         const { process: p, transitions } = sync;
         await client.query(
           `INSERT INTO processes (network, policy_id, instance_id, model_hash, roles, script_address, creation_tx_hash,
-             current_state, current_step, current_tx_hash, status)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+             current_state, current_step, current_tx_hash, status, depositor, closed_tx_hash, validator)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
            ON CONFLICT (network, policy_id) DO UPDATE SET current_state = EXCLUDED.current_state,
              current_step = EXCLUDED.current_step, current_tx_hash = EXCLUDED.current_tx_hash,
-             status = EXCLUDED.status, updated_at = now()`,
+             status = EXCLUDED.status, closed_tx_hash = EXCLUDED.closed_tx_hash, validator = EXCLUDED.validator, updated_at = now()`,
           [network, p.policyId, p.instanceId, hex(p.modelHash), p.roles, p.scriptAddress, p.creationTxHash,
-            p.currentState, p.currentStep, p.currentTxHash, p.currentState === "archived" ? "archived" : "active"],
+            p.currentState, p.currentStep, p.currentTxHash, p.status, p.depositor, p.closedTxHash, p.validator ?? null],
         );
         // Rollback handling: whatever we stored that the chain no longer says is moved to
         // orphaned_transitions, and the evidence it confirmed goes back to 'stored'.
@@ -129,13 +137,13 @@ export function createDatabase(connectionString) {
         for (const t of transitions) {
           await client.query(
             `INSERT INTO transitions (network, tx_hash, policy_id, step, task_id, from_state, to_state, role,
-               signer_key_hash, evidence_hash, output_index, datum_cbor, block_height, block_time, fee_lovelace)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+               signer_key_hash, evidence_hash, output_index, datum_cbor, block_height, block_time, fee_lovelace, signers)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
              ON CONFLICT (network, tx_hash) DO UPDATE SET block_height = EXCLUDED.block_height,
                block_time = EXCLUDED.block_time, synced_at = now()`,
             [network, t.txHash, p.policyId, t.step, t.taskId, t.fromState, t.toState, t.role, t.signerKeyHash,
-              t.evidenceHash ? hex(t.evidenceHash) : null, t.outputIndex, hex(t.datumCbor), t.blockHeight,
-              t.blockTime, t.feeLovelace],
+              t.evidenceHash ? hex(t.evidenceHash) : null, t.outputIndex, t.datumCbor ? hex(t.datumCbor) : null, t.blockHeight,
+              t.blockTime, t.feeLovelace, t.signers],
           );
           if (t.evidenceHash) {
             const result = await client.query(
@@ -178,7 +186,7 @@ export function createDatabase(connectionString) {
      */
     async listProcesses(network) {
       const { rows } = await pool.query(
-        `SELECT p.policy_id, p.instance_id, p.current_state, p.current_step, p.current_tx_hash, p.status, p.updated_at, p.roles,
+        `SELECT p.policy_id, p.instance_id, p.current_state, p.current_step, p.current_tx_hash, p.status, p.depositor, p.validator, p.updated_at, p.roles,
                 c.synced_at, c.orphaned, d.model_id AS model_name, d.is_placeholder AS model_placeholder,
                 t.started_at, t.last_activity, t.commitments, t.fees,
                 e.verified, e.failed
@@ -197,7 +205,7 @@ export function createDatabase(connectionString) {
          WHERE p.network = $1 ORDER BY coalesce(t.last_activity, p.updated_at) DESC, p.policy_id`, [network]);
       return rows.map((row) => ({
         policyId: row.policy_id, instanceId: row.instance_id, currentState: row.current_state,
-        currentStep: row.current_step, currentTxHash: row.current_tx_hash, status: row.status, updatedAt: row.updated_at, syncedAt: row.synced_at,
+        currentStep: row.current_step, currentTxHash: row.current_tx_hash, status: row.status, closable: row.depositor != null, validator: row.validator, updatedAt: row.updated_at, syncedAt: row.synced_at,
         roles: row.roles, model: row.model_name == null ? null : { modelId: row.model_name, placeholder: row.model_placeholder },
         startedAt: row.started_at, lastActivity: row.last_activity, orphaned: row.orphaned ?? 0,
         feesLovelace: row.fees == null ? null : String(row.fees),
@@ -215,11 +223,13 @@ export function createDatabase(connectionString) {
          WHERE p.network = $1 AND p.policy_id = $2`, [network, policyId])).rows[0];
       if (!process) return null;
       const { rows } = await pool.query(
-        `SELECT t.*, m.status AS manifest_status, m.original_file_name, m.file_hash, m.manifest_json,
-                f.byte_length, f.media_type, f.storage_key, v.result AS last_check, v.checked_at AS last_checked_at
+        `SELECT t.*, m.status AS manifest_status, m.manifest_json, f.files, v.result AS last_check, v.checked_at AS last_checked_at
          FROM transitions t
          LEFT JOIN evidence_manifests m ON m.manifest_hash = t.evidence_hash
-         LEFT JOIN evidence_files f ON f.file_hash = m.file_hash
+         LEFT JOIN LATERAL (SELECT json_agg(json_build_object('fileName', mf.file_name, 'fileHash', encode(mf.file_hash, 'hex'),
+                                    'byteLength', e.byte_length, 'mediaType', mf.media_type) ORDER BY mf.position) AS files
+                            FROM evidence_manifest_files mf JOIN evidence_files e USING (file_hash)
+                            WHERE mf.manifest_hash = m.manifest_hash) f ON true
          LEFT JOIN LATERAL (SELECT result, checked_at FROM verification_runs v
            WHERE v.network = t.network AND v.tx_hash = t.tx_hash ORDER BY checked_at DESC, run_id DESC LIMIT 1) v ON true
          WHERE t.network = $1 AND t.policy_id = $2 ORDER BY t.step`, [network, policyId]);
@@ -238,6 +248,9 @@ export function createDatabase(connectionString) {
         currentStep: process.current_step,
         currentTxHash: process.current_tx_hash,
         status: process.status,
+        depositor: process.depositor,
+        validator: process.validator,
+        closedTxHash: process.closed_tx_hash,
         syncedAt: process.synced_at,
         warnings: process.warnings ?? [],
         tipHeight: process.tip_height == null ? null : Number(process.tip_height),
@@ -254,6 +267,7 @@ export function createDatabase(connectionString) {
           fromState: row.from_state,
           toState: row.to_state,
           role: row.role,
+          signers: row.signers,
           signerKeyHash: row.signer_key_hash,
           blockHeight: Number(row.block_height),
           blockTime: row.block_time,
@@ -262,10 +276,7 @@ export function createDatabase(connectionString) {
           evidence: row.evidence_hash ? {
             stored: row.manifest_status != null,
             status: row.manifest_status,
-            fileName: row.original_file_name,
-            fileHash: toHex(row.file_hash),
-            byteLength: row.byte_length == null ? null : Number(row.byte_length),
-            mediaType: row.media_type,
+            files: row.files ?? [],
             manifest: row.manifest_json,
           } : null,
           lastCheck: row.last_check ? { result: row.last_check, checkedAt: row.last_checked_at } : null,

@@ -2,22 +2,31 @@ import type { UTxO } from "@meshsdk/common";
 import { MeshTxBuilder } from "@meshsdk/transaction";
 import type { EvidenceCommitment, ProcessGateway } from "./gateway";
 import { deserializeTx, resolvePaymentKeyHash, resolveTxHash } from "@meshsdk/core-cst";
-import type { ExecuteTaskCommand, ExecutionRecord, ProcessInstance, ProcessState, Role, RoleAssignments } from "../domain/types";
-import { PROCESS_MODEL_HASH, getTransition } from "../domain/process";
+import type { ExecuteTaskCommand, ExecutionRecord, ProcessInstance, ProcessState, Role, RoleAssignments, TransitionDefinition } from "../domain/types";
+import { CANCEL, PROCESS_MODEL_HASH, getTransition, isEndState, stateLabels } from "../domain/process";
 import { canonicalizeManifest, createEvidenceManifest, sha256 } from "../evidence/hash";
+import { buildArchiveRecord } from "../evidence/archive";
+import { checkCommitment } from "../evidence/check-record";
+import { HttpCoordination, type Coordination, type PendingSignature } from "../evidence/coordination";
 import { getManifest, HttpEvidenceStore, type EvidenceStore } from "../evidence/store";
+import type { EvidenceCheck } from "../evidence/verify";
+import { pendingProblems } from "../cardano/cosign";
 import type { ConnectedWallet } from "../cardano/wallet";
 import { previewNetwork, type ChainNetwork } from "../cardano/network";
 import { findCreationTx, rebuildHistory, recoverSeed, type ChainHistory } from "../cardano/history";
 import {
+  buildBurnRedeemer,
+  buildCancelRedeemer,
+  buildCloseRedeemer,
   buildExecuteRedeemer,
   buildMintRedeemer,
   buildProcessDatum,
   decodeProcessDatum,
   deriveProcessContract,
   PROCESS_TOKEN_NAME_HEX,
-  roleCredential,
+  requiredSigners,
   selectStateUtxo,
+  STATE_LOVELACE,
   stateAssets,
   type ChainProcessDatum,
   type RoleCredentials,
@@ -37,8 +46,8 @@ interface ProcessPointer {
 }
 
 interface ChainSnapshot extends ChainHistory {
-  seed: UTxO;
-  contract: ReturnType<typeof deriveProcessContract>;
+  /** Null for processes of the first contract version, which this app can read but not continue. */
+  contract: ReturnType<typeof deriveProcessContract> | null;
 }
 
 /** Accepts a 56-hex payment key hash or a bech32 address and returns the key hash. */
@@ -109,6 +118,9 @@ export function failureReason(text: string): string {
   return text.length > 160 ? `${text.slice(0, 160)}…` : text;
 }
 
+/** The wallet funds of the first signer were spent before the second signature arrived. */
+const isSpentInput = (text: string) => /BadInputs|already been spent|UnknownUTxO|unknownOutputReferences|TranslationLogicMissingInput|"code":3117|ValueNotConserved/i.test(text);
+
 const REDEEMER_TAGS = ["spend", "mint", "cert", "reward", "vote", "propose", "guard"];
 
 /**
@@ -116,7 +128,7 @@ const REDEEMER_TAGS = ["spend", "mint", "cert", "reward", "vote", "propose", "gu
  * Signing does not change the body, so `txHash` is the hash it will have on-chain.
  */
 export interface PreparedTransaction {
-  kind: "create_process" | "execute_task";
+  kind: "create_process" | "execute_task" | "co_sign" | "close_process" | "cancel_process";
   label: string;
   fromState: ProcessState | null;
   toState: ProcessState;
@@ -127,9 +139,22 @@ export interface PreparedTransaction {
   scripts: Array<{ purpose: string; index: number; mem: string; steps: string }>;
   evidenceManifestHash: string | null;
   builtAt: string;
+  step: number;
+  /** Roles whose signature is still needed after this wallet signs (two-person tasks). */
+  waitsFor: Role[];
+}
+
+/** Result of signing first in a two-person task: nothing is on the chain yet. */
+export interface AwaitingSignature {
+  awaiting: Role[];
+  txHash: string;
 }
 
 interface PendingSubmission {
+  /** Two-person tasks: keeps the half-signed transaction for the next signer instead of submitting it. */
+  hold?: (signedTx: string) => Promise<AwaitingSignature>;
+  /** When the first person signed, for the timing record. */
+  firstSignedAt?: string;
   /** Runs after the user chose to sign, before the wallet is asked (evidence upload). */
   beforeSign?: () => Promise<void>;
   /** Runs as soon as the node accepted the transaction, before confirmation (save what must survive a timeout). */
@@ -166,6 +191,7 @@ export class CardanoGateway implements ProcessGateway {
     private readonly reportStatus: (message: string) => void = () => undefined,
     readonly evidenceStore: EvidenceStore = new HttpEvidenceStore(),
     readonly network: ChainNetwork = previewNetwork(),
+    private readonly coordination: Coordination = new HttpCoordination(),
   ) {
     this.provider = network.reader;
     this.fetcher = network.fetcher;
@@ -197,11 +223,21 @@ export class CardanoGateway implements ProcessGateway {
     });
   }
 
-  private async submitAndConfirm(unsignedTx: string, onSubmitted?: (txHash: string) => void): Promise<string> {
+  private async sign(unsignedTx: string): Promise<string> {
     this.reportStatus("Awaiting wallet signature…");
-    const signedTx = await this.connection.wallet.signTx(unsignedTx, true, true);
+    return this.connection.wallet.signTx(unsignedTx, true, true);
+  }
+
+  private async submitAndConfirm(signedTx: string, onSubmitted?: (txHash: string) => void) {
     this.reportStatus(`Submitting transaction to ${this.network.label}…`);
-    const txHash = await this.connection.wallet.submitTx(signedTx);
+    let txHash: string;
+    try { txHash = await this.connection.wallet.submitTx(signedTx); } catch (error) {
+      if (isSpentInput(errorMessage(error))) {
+        throw new Error("The transaction is no longer valid, because the wallet funds or the process state it uses were spent in the meantime. Discard it and start the task again.");
+      }
+      throw error;
+    }
+    const submittedAt = new Date().toISOString();
     onSubmitted?.(txHash);
     this.reportStatus(`Submitted ${txHash}; waiting for confirmation (${this.network.confirmationHint}).`);
     try {
@@ -211,7 +247,7 @@ export class CardanoGateway implements ProcessGateway {
       throw new Error(`Submitted ${txHash}, but confirmation could not be observed: ${reason} The transaction may still confirm; press "Refresh from chain" in a minute.`);
     }
     this.reportStatus(`Confirmed ${txHash.slice(0, 12)}… on ${this.network.label}.`);
-    return txHash;
+    return { txHash, submittedAt, seenInBlockAt: new Date().toISOString() };
   }
 
   get connectedKeyHash() { return this.connection.paymentKeyHash; }
@@ -254,7 +290,13 @@ export class CardanoGateway implements ProcessGateway {
       step: 0,
       roles,
       latestEvidenceHash: "",
+      depositor: own,
+      contractVersion: 2,
     };
+    // The validator refuses shared keys; say so before the wallet is involved.
+    const shared = (Object.keys(roles) as Role[]).find((role, index, all) => all.findIndex((other) => roles[other] === roles[role]) !== index);
+    if (shared) throw new Error(`Every role needs its own key, because some tasks need two signatures. The ${shared} key is used twice.`);
+    if (own === roles.manager) throw new Error("The manager cannot create the process: cancelling it later needs two people, the one who paid the deposit and the manager.");
 
     const unsignedTx = await this.txBuilder()
       .mintPlutusScriptV3()
@@ -264,6 +306,7 @@ export class CardanoGateway implements ProcessGateway {
       .txIn(seed.input.txHash, seed.input.outputIndex, seed.output.amount, seed.output.address)
       .txOut(contract.scriptAddress, stateAssets(contract.tokenUnit))
       .txOutInlineDatumValue(buildProcessDatum(datum))
+      .requiredSignerHash(own)
       .txInCollateral(
         collateral[0].input.txHash,
         collateral[0].input.outputIndex,
@@ -276,7 +319,7 @@ export class CardanoGateway implements ProcessGateway {
 
     return this.remember({
       kind: "create_process", label: "Create process", fromState: null, toState: "draft",
-      unsignedTx, evidenceManifestHash: null, builtAt: new Date().toISOString(), ...summarizeTx(unsignedTx),
+      unsignedTx, evidenceManifestHash: null, builtAt: new Date().toISOString(), step: 0, waitsFor: [], ...summarizeTx(unsignedTx),
     }, {
       // Track the process as soon as it is submitted, so a slow confirmation never loses it.
       afterSubmit: () => this.trackProcess(contract.policyId),
@@ -306,17 +349,31 @@ export class CardanoGateway implements ProcessGateway {
   /**
    * The only step that reaches the wallet and the chain: uploads evidence (if any), asks the
    * wallet to sign, submits, waits for confirmation and reads the result back from the chain.
+   * A task that needs a second person stops after the first signature and stores the transaction.
    * Fails at submission if the chain moved since the dry run (inputs already spent).
    */
-  async signAndSubmit(prepared: PreparedTransaction): Promise<ProcessInstance | ExecutionRecord> {
+  async signAndSubmit(prepared: PreparedTransaction): Promise<ProcessInstance | ExecutionRecord | AwaitingSignature> {
     const pending = this.pending.get(prepared.txHash);
     if (!pending) throw new Error("This transaction was not prepared in this session, or was already submitted; build it again.");
     if (pending.beforeSign) await pending.beforeSign();
-    const txHash = await this.submitAndConfirm(prepared.unsignedTx, (submitted) => {
+    const signedTx = await this.sign(prepared.unsignedTx);
+    if (pending.hold) {
+      const awaiting = await pending.hold(signedTx);
+      this.pending.delete(prepared.txHash);
+      this.reportStatus(`Signed. The ${awaiting.awaiting.join(" and ")} must sign too before anything reaches the chain.`);
+      return awaiting;
+    }
+    const sent = await this.submitAndConfirm(signedTx, (submitted) => {
       this.pending.delete(prepared.txHash);
       pending.afterSubmit?.(submitted);
     });
-    return pending.afterConfirm(txHash);
+    const result = await pending.afterConfirm(sent.txHash);
+    // Measurement only: a server that is down must not turn a confirmed step into an error.
+    await this.coordination.recordTiming({
+      network: this.network.id, processId: this.pointer()?.policyId ?? null, label: prepared.label, step: prepared.step, ...sent,
+      ...(pending.firstSignedAt ? { firstSignedAt: pending.firstSignedAt } : {}), visibleAt: new Date().toISOString(),
+    }).catch(() => undefined);
+    return result;
   }
 
   /**
@@ -328,9 +385,9 @@ export class CardanoGateway implements ProcessGateway {
     if (/^[0-9a-f]{64}$/.test(trimmed)) {
       const [tx] = await this.provider.fetchTxInfo([trimmed]);
       if (!tx) throw new Error(`${this.network.indexLabel} does not know transaction ${trimmed.slice(0, 12)}… yet. It may still be pending; try again in a minute.`);
-      const token = (tx.outputs ?? []).flatMap((output) => output.asset_list ?? [])
+      const token = [...(tx.outputs ?? []), ...(tx.inputs ?? [])].flatMap((output) => output.asset_list ?? [])
         .find((asset) => asset.asset_name.toLowerCase() === PROCESS_TOKEN_NAME_HEX);
-      if (!token) throw new Error("That transaction did not create a process (no PROCESS token in its outputs).");
+      if (!token) throw new Error("That transaction does not belong to a process (it holds no PROCESS token).");
       this.trackProcess(token.policy_id);
     } else {
       this.trackProcess(trimmed);
@@ -361,47 +418,89 @@ export class CardanoGateway implements ProcessGateway {
     const txs = await this.provider.fetchTxInfo([...new Set(assetTxs.map((tx) => tx.tx_hash))]);
     const history = rebuildHistory(txs, pointer.policyId, PROCESS_TOKEN_NAME_HEX);
     await this.attachEvidence(history.records, history.warnings);
+    let contract: ChainSnapshot["contract"] = null;
     const creation = findCreationTx(txs, pointer.policyId, PROCESS_TOKEN_NAME_HEX);
-    if (!creation) throw new Error("The creation transaction of this process was not found.");
-    const seed = recoverSeed(creation, pointer.policyId, (candidate) => deriveProcessContract(candidate).policyId);
-    const snapshot: ChainSnapshot = { ...history, seed, contract: deriveProcessContract(seed) };
+    if (history.datum.contractVersion === 1) {
+      try {
+        if (!creation) throw new Error("The creation transaction of this process was not found.");
+        recoverSeed(creation, pointer.policyId, (candidate) => deriveProcessContract(candidate, 1).policyId);
+      } catch {
+        history.warnings.unshift("This process was not created with our validator, so nothing guarantees that its steps followed the rules.");
+      }
+    } else {
+      if (!creation) throw new Error("The creation transaction of this process was not found.");
+      contract = deriveProcessContract(recoverSeed(creation, pointer.policyId, (candidate) => deriveProcessContract(candidate).policyId));
+    }
+    const snapshot: ChainSnapshot = { ...history, contract };
     this.cached = { at: Date.now(), policyId: pointer.policyId, snapshot };
     return snapshot;
   }
 
   async getProcessId() { return this.pointer()?.policyId ?? null; }
   async getRoles() { return (await this.snapshot())?.datum.roles ?? null; }
+  /** Key that paid the deposit, or null for a process of the first contract version. */
+  async getDepositor() { return (await this.snapshot())?.datum.depositor ?? null; }
+  /** False for processes of the first contract version: readable here, but their script is not in this app. */
+  async canContinue() { return Boolean((await this.snapshot())?.contract); }
   async getWarnings() { return (await this.snapshot())?.warnings ?? []; }
 
   /** Builds and signs and submits in one go (kept for the ProcessGateway interface). */
   async executeTask(command: ExecuteTaskCommand): Promise<ExecutionRecord> {
-    return await this.signAndSubmit(await this.prepareTask(command)) as ExecutionRecord;
+    const result = await this.signAndSubmit(await this.prepareTask(command));
+    if ("awaiting" in result) throw new Error(`Signed; the ${result.awaiting.join(" and ")} must sign as well.`);
+    return result as ExecutionRecord;
+  }
+
+  /** Snapshot, script and live state UTxO of a process that can still be continued. */
+  private async liveState(instanceId: string) {
+    this.reportStatus("Reading the authoritative process UTxO…");
+    const snapshot = await this.snapshot(true);
+    if (!snapshot || snapshot.instance.instanceId !== instanceId) throw new Error("Process instance was not found.");
+    if (snapshot.instance.closedTxHash) throw new Error("This process is closed or cancelled: its token was burned and its deposit returned.");
+    const { contract, instance } = snapshot;
+    if (!contract) throw new Error("This process was created by the first version of the contract. It can be read here, but not continued.");
+    const stateUtxo = selectStateUtxo(await this.provider.fetchAddressUTxOs(contract.scriptAddress, contract.tokenUnit), contract.tokenUnit);
+    const current = decodeProcessDatum(stateUtxo.output.plutusData!);
+    if (current.instanceId !== instanceId) throw new Error("The on-chain instance identifier does not match local state.");
+    if (current.state !== instance.currentState || current.step !== instance.step) throw new Error("Local process state is stale; refresh before executing a task.");
+    return { snapshot, contract, stateUtxo, current };
+  }
+
+  private async walletFunds(stateUtxo: UTxO) {
+    const collateral = await this.connection.wallet.getCollateral();
+    if (!collateral.length) throw new Error("Configure an ADA-only collateral UTxO in the connected wallet.");
+    const walletUtxos = withoutCollateral(await this.connection.wallet.getUtxos(), collateral);
+    this.fetcher.remember([stateUtxo, ...walletUtxos, ...collateral]);
+    return { collateral: collateral[0], walletUtxos };
+  }
+
+  /** Checks one step's evidence against its commitment, using this process's history. */
+  private checkEvidence(snapshot: ChainSnapshot, record: Pick<ExecutionRecord, "instanceId" | "step" | "taskId">, hash: string, source: string): Promise<EvidenceCheck> {
+    return checkCommitment({ store: this.evidenceStore, onChainHash: hash, onChainSource: source, record, history: snapshot.records });
   }
 
   /** Dry run: builds and evaluates the task transaction. Evidence is hashed but not uploaded. */
   async prepareTask(command: ExecuteTaskCommand): Promise<PreparedTransaction> {
-    this.reportStatus("Reading the authoritative process UTxO…");
-    const snapshot = await this.snapshot(true);
-    const stored = snapshot?.instance;
-    if (!snapshot || !stored || stored.instanceId !== command.instanceId) throw new Error("Process instance was not found.");
-    const transition = getTransition(stored.currentState, command.taskId);
+    const { snapshot, contract, stateUtxo, current } = await this.liveState(command.instanceId);
+    const transition = getTransition(current.state, command.taskId);
     if (transition.role !== command.role) throw new Error(`${transition.label} requires the ${transition.role} role.`);
-    if (transition.evidenceRequired && !command.file) throw new Error(`${transition.label} requires evidence.`);
-
-    const { contract } = snapshot;
-    const stateUtxos = await this.provider.fetchAddressUTxOs(contract.scriptAddress, contract.tokenUnit);
-    const stateUtxo = selectStateUtxo(stateUtxos, contract.tokenUnit);
-    const current = decodeProcessDatum(stateUtxo.output.plutusData!);
-    if (current.instanceId !== command.instanceId) throw new Error("The on-chain instance identifier does not match local state.");
-    if (current.state !== stored.currentState || current.step !== stored.step) throw new Error("Local process state is stale; refresh before executing a task.");
-
-    const expectedSigner = roleCredential(current, transition.role as Role);
-    if (this.connection.paymentKeyHash !== expectedSigner) {
-      throw new Error(`${transition.label} must be signed by the ${transition.role} key ${expectedSigner.slice(0, 10)}…; the connected wallet is ${this.connection.paymentKeyHash.slice(0, 10)}…. Switch account in your wallet and reconnect.`);
+    const signers = requiredSigners(current, transition);
+    if (this.connection.paymentKeyHash !== signers[0]) {
+      throw new Error(`${transition.label} must be ${signers.length > 1 ? "started" : "signed"} by the ${transition.role} key ${signers[0].slice(0, 10)}…; the connected wallet is ${this.connection.paymentKeyHash.slice(0, 10)}…. Switch account in your wallet and reconnect.`);
     }
     const submittedAt = new Date().toISOString();
-    const evidence = command.file
-      ? await createEvidenceManifest({ file: command.file, processInstanceId: current.instanceId, stepNumber: current.step + 1, taskId: command.taskId, submittedBy: command.role, createdAt: submittedAt })
+    const files = [...(command.files ?? [])];
+    if (command.taskId === "archive_document") {
+      this.reportStatus("Checking all evidence for the archive record…");
+      files.unshift(await buildArchiveRecord({
+        processId: contract.policyId, instanceId: current.instanceId, modelHash: current.modelHash, createdAt: submittedAt, records: snapshot.records,
+        check: (record) => this.checkEvidence(snapshot, record, record.evidenceManifestHash!, `${this.network.label} datum`),
+      }));
+    }
+    if (transition.evidenceRequired && !files.length) throw new Error(`${transition.label} requires evidence.`);
+    if (!transition.evidenceRequired && files.length) throw new Error(`${transition.label} takes no evidence.`);
+    const evidence = files.length
+      ? await createEvidenceManifest({ files, processInstanceId: current.instanceId, stepNumber: current.step + 1, taskId: command.taskId, submittedBy: command.role, createdAt: submittedAt })
       : null;
     const evidenceHash = evidence?.manifestHash ?? "";
     const next: ChainProcessDatum = {
@@ -410,63 +509,206 @@ export class CardanoGateway implements ProcessGateway {
       step: current.step + 1,
       latestEvidenceHash: evidenceHash,
     };
-    const collateral = await this.connection.wallet.getCollateral();
-    if (!collateral.length) throw new Error("Configure an ADA-only collateral UTxO in the connected wallet.");
-    const walletUtxos = withoutCollateral(await this.connection.wallet.getUtxos(), collateral);
-    this.fetcher.remember([stateUtxo, ...walletUtxos, ...collateral]);
+    const { collateral, walletUtxos } = await this.walletFunds(stateUtxo);
 
     this.reportStatus("Building and evaluating the state-transition transaction…");
-    const unsignedTx = await this.txBuilder()
+    const builder = this.txBuilder()
       .spendingPlutusScriptV3()
       .txIn(stateUtxo.input.txHash, stateUtxo.input.outputIndex, stateUtxo.output.amount, stateUtxo.output.address)
       .txInInlineDatumPresent()
       .txInRedeemerValue(buildExecuteRedeemer(command.taskId, evidenceHash))
       .txInScript(contract.script.code)
       .txOut(contract.scriptAddress, stateUtxo.output.amount)
-      .txOutInlineDatumValue(buildProcessDatum(next))
-      .requiredSignerHash(expectedSigner)
-      .txInCollateral(
-        collateral[0].input.txHash,
-        collateral[0].input.outputIndex,
-        collateral[0].output.amount,
-        collateral[0].output.address,
-      )
+      .txOutInlineDatumValue(buildProcessDatum(next));
+    for (const key of signers) builder.requiredSignerHash(key);
+    const unsignedTx = await builder
+      .txInCollateral(collateral.input.txHash, collateral.input.outputIndex, collateral.output.amount, collateral.output.address)
       .changeAddress(this.connection.address)
       .selectUtxosFrom(walletUtxos)
       .complete();
 
-    const file = command.file;
+    const waitsFor = transition.signers.slice(1);
+    const summary = summarizeTx(unsignedTx);
     return this.remember({
-      kind: "execute_task", label: transition.label, fromState: current.state, toState: next.state,
-      unsignedTx, evidenceManifestHash: evidenceHash || null, builtAt: submittedAt, ...summarizeTx(unsignedTx),
+      kind: "execute_task", label: transition.label, fromState: current.state, toState: next.state, step: next.step, waitsFor,
+      unsignedTx, evidenceManifestHash: evidenceHash || null, builtAt: submittedAt, ...summary,
     }, {
-      beforeSign: evidence && file ? async () => {
+      beforeSign: evidence ? async () => {
         // Upload before signing: if storage fails, no transaction commits to evidence nobody holds.
         this.reportStatus("Storing evidence off-chain…");
-        await this.evidenceStore.putEvidence({ file, ...evidence });
+        await this.evidenceStore.putEvidence({ files, ...evidence });
       } : undefined,
-      afterConfirm: async (txHash) => {
-        const rebuilt = await this.waitForStep(next.step);
-        const record = rebuilt?.records.find((item) => item.txHash === txHash);
-        if (record) return record;
-        // Koios confirmed the transaction but has not indexed it for the asset yet.
-        return {
-          txHash,
-          instanceId: current.instanceId,
-          step: next.step,
-          taskId: command.taskId,
-          taskLabel: transition.label,
-          fromState: current.state,
-          toState: next.state,
-          role: command.role,
-          evidenceManifestHash: evidenceHash || null,
-          evidenceManifest: evidence?.manifest ?? null,
-          submittedAt,
-          confirmedAt: new Date().toISOString(),
-          status: "confirmed",
-          actorKeyHash: expectedSigner,
-        };
+      hold: waitsFor.length ? async (signedTx) => {
+        await this.coordination.putPending({
+          network: this.network.id, processId: contract.policyId, step: next.step, taskId: command.taskId, txHash: summary.txHash,
+          txCbor: signedTx, firstSigner: signers[0], evidenceManifestHash: evidenceHash || null, signedAt: new Date().toISOString(),
+        });
+        return { awaiting: waitsFor, txHash: summary.txHash };
+      } : undefined,
+      afterConfirm: (txHash) => this.confirmedStep(txHash, current, next, transition, evidence?.manifest ?? null, submittedAt),
+    });
+  }
+
+  /** The confirmed step as the chain index shows it, or as built if the index is still behind. */
+  private async confirmedStep(txHash: string, current: ChainProcessDatum, next: ChainProcessDatum, transition: TransitionDefinition,
+    manifest: ExecutionRecord["evidenceManifest"], submittedAt: string): Promise<ExecutionRecord> {
+    const rebuilt = await this.waitForStep(next.step);
+    const record = rebuilt?.records.find((item) => item.txHash === txHash);
+    if (record) return record;
+    return {
+      txHash, instanceId: current.instanceId, step: next.step, taskId: transition.taskId, taskLabel: transition.label,
+      fromState: current.state, toState: next.state, role: transition.role, signers: transition.signers,
+      evidenceManifestHash: next.latestEvidenceHash || null, evidenceManifest: manifest, submittedAt,
+      confirmedAt: new Date().toISOString(), status: "confirmed", actorKeyHash: current.roles[transition.role],
+    };
+  }
+
+  // --- Second signature of a two-person task ---
+
+  /** The half-signed transaction waiting for this process, or null. One for an earlier step is out of date and ignored. */
+  async getPendingSignature(): Promise<PendingSignature | null> {
+    const snapshot = await this.snapshot();
+    if (!snapshot?.contract || snapshot.instance.closedTxHash) return null;
+    const pending = await this.coordination.getPending(this.network.id, snapshot.contract.policyId).catch(() => null);
+    return pending?.step === snapshot.instance.step + 1 ? pending : null;
+  }
+
+  /** Drops the half-signed transaction, so the task can be started again or another one chosen. */
+  async discardPendingSignature() {
+    const policyId = this.pointer()?.policyId;
+    if (policyId) await this.coordination.deletePending(this.network.id, policyId);
+    this.reportStatus("The half-signed transaction was discarded. Nothing reached the chain.");
+  }
+
+  /**
+   * For the second signer: checks the stored transaction and its evidence, and offers it for
+   * signing. Nothing is rebuilt, because any change would break the first signature.
+   */
+  async prepareCoSign(pending: PendingSignature): Promise<PreparedTransaction> {
+    const { snapshot, contract, stateUtxo, current } = await this.liveState((await this.snapshot(true))?.instance.instanceId ?? "");
+    if (pending.taskId === CANCEL.taskId) return this.prepareCoSignCancel(pending, contract, stateUtxo, current);
+    const { taskId } = pending;
+    const transition = getTransition(current.state, taskId);
+    const own = this.connection.paymentKeyHash;
+    const coSigners = transition.signers.slice(1);
+    if (!coSigners.some((role) => current.roles[role] === own)) {
+      throw new Error(`${transition.label} needs the signature of the ${coSigners.join(" and ")} now, and the connected wallet holds another role.`);
+    }
+    this.reportStatus("Checking the transaction and its evidence before the second signature…");
+    const ownUtxos = [...await this.connection.wallet.getUtxos(), ...await this.connection.wallet.getCollateral()];
+    const problems = await pendingProblems({ pending, transition, current, stateUtxo, tokenUnit: contract.tokenUnit, ownUtxos });
+    if (problems.length) throw new Error(`Do not sign this transaction. ${problems.join(" ")}`);
+    if (transition.evidenceRequired) {
+      const step = { instanceId: current.instanceId, step: pending.step, taskId };
+      const check = await this.checkEvidence(snapshot, step, pending.evidenceManifestHash ?? "", "the transaction to sign");
+      if (check.status !== "verified") throw new Error(`Do not sign this transaction: its evidence did not pass the check. ${check.summary}`);
+    }
+    const next: ChainProcessDatum = { ...current, state: transition.to, step: pending.step, latestEvidenceHash: pending.evidenceManifestHash ?? "" };
+    return this.remember({
+      kind: "co_sign", label: transition.label, fromState: current.state, toState: transition.to, step: pending.step, waitsFor: [],
+      unsignedTx: pending.txCbor, evidenceManifestHash: pending.evidenceManifestHash, builtAt: pending.signedAt, ...summarizeTx(pending.txCbor),
+    }, {
+      firstSignedAt: pending.signedAt,
+      afterSubmit: () => { void this.coordination.deletePending(this.network.id, contract.policyId).catch(() => undefined); },
+      afterConfirm: (txHash) => this.confirmedStep(txHash, current, next, transition, null, pending.signedAt),
+    });
+  }
+
+  /** The manager's signature under a cancellation the depositor started. */
+  private async prepareCoSignCancel(pending: PendingSignature, contract: NonNullable<ChainSnapshot["contract"]>, stateUtxo: UTxO, current: ChainProcessDatum): Promise<PreparedTransaction> {
+    if (this.connection.paymentKeyHash !== current.roles.manager) throw new Error(`${CANCEL.label} needs the signature of the manager now, and the connected wallet holds another role.`);
+    this.reportStatus("Checking the cancellation before the second signature…");
+    const ownUtxos = [...await this.connection.wallet.getUtxos(), ...await this.connection.wallet.getCollateral()];
+    const problems = await pendingProblems({ pending, transition: "cancel", current, stateUtxo, tokenUnit: contract.tokenUnit, ownUtxos });
+    if (problems.length) throw new Error(`Do not sign this transaction. ${problems.join(" ")}`);
+    return this.remember({
+      kind: "co_sign", label: CANCEL.label, fromState: current.state, toState: current.state, step: pending.step, waitsFor: [],
+      unsignedTx: pending.txCbor, evidenceManifestHash: null, builtAt: pending.signedAt, ...summarizeTx(pending.txCbor),
+    }, {
+      firstSignedAt: pending.signedAt,
+      afterSubmit: () => { void this.coordination.deletePending(this.network.id, contract.policyId).catch(() => undefined); },
+      afterConfirm: (txHash) => this.confirmedEnd(txHash),
+    });
+  }
+
+  // --- Closing and cancelling: burn the token and return the deposit ---
+
+  /** The process as the chain index shows it once `txHash` has ended it. */
+  private async confirmedEnd(txHash: string): Promise<ProcessInstance> {
+    const ended = await this.waitFor((snapshot) => snapshot.instance.closedTxHash === txHash);
+    if (!ended) throw new Error(`Ended by ${txHash}, but ${this.network.indexLabel} does not show it yet; refresh shortly.`);
+    return ended.instance;
+  }
+
+  /** Burns the token and returns the deposit to the connected wallet, which must be the depositor's. */
+  private async buildEnding(redeemer: ReturnType<typeof buildCloseRedeemer>, contract: NonNullable<ChainSnapshot["contract"]>, stateUtxo: UTxO, signers: string[]) {
+    const { collateral, walletUtxos } = await this.walletFunds(stateUtxo);
+    const builder = this.txBuilder()
+      .spendingPlutusScriptV3()
+      .txIn(stateUtxo.input.txHash, stateUtxo.input.outputIndex, stateUtxo.output.amount, stateUtxo.output.address)
+      .txInInlineDatumPresent()
+      .txInRedeemerValue(redeemer)
+      .txInScript(contract.script.code)
+      .mintPlutusScriptV3()
+      .mint("-1", contract.policyId, contract.tokenUnit.slice(56))
+      .mintingScript(contract.script.code)
+      .mintRedeemerValue(buildBurnRedeemer())
+      .txOut(this.connection.address, [{ unit: "lovelace", quantity: STATE_LOVELACE }]);
+    for (const key of signers) builder.requiredSignerHash(key);
+    return builder
+      .txInCollateral(collateral.input.txHash, collateral.input.outputIndex, collateral.output.amount, collateral.output.address)
+      .changeAddress(this.connection.address)
+      .selectUtxosFrom(walletUtxos)
+      .complete();
+  }
+
+  /**
+   * Builds the cancellation of a process that cannot reach an end state, for example because a
+   * role holder stopped signing. The depositor starts it; the manager must sign as well.
+   */
+  async prepareCancel(): Promise<PreparedTransaction> {
+    const instance = (await this.snapshot(true))?.instance;
+    const { contract, stateUtxo, current } = await this.liveState(instance?.instanceId ?? "");
+    if (isEndState(current.state)) throw new Error("This process has already ended. Close it instead.");
+    const depositor = current.depositor!;
+    if (this.connection.paymentKeyHash !== depositor) {
+      throw new Error(`Only the account that paid the deposit (${depositor.slice(0, 10)}…) can start cancelling this process.`);
+    }
+    this.reportStatus("Building and evaluating the cancellation…");
+    const unsignedTx = await this.buildEnding(buildCancelRedeemer(), contract, stateUtxo, [depositor, current.roles.manager]);
+    const summary = summarizeTx(unsignedTx);
+    const step = current.step + 1;
+    return this.remember({
+      kind: "cancel_process", label: CANCEL.label, fromState: current.state, toState: current.state, step, waitsFor: ["manager"],
+      unsignedTx, evidenceManifestHash: null, builtAt: new Date().toISOString(), ...summary,
+    }, {
+      hold: async (signedTx) => {
+        await this.coordination.putPending({
+          network: this.network.id, processId: contract.policyId, step, taskId: CANCEL.taskId, txHash: summary.txHash,
+          txCbor: signedTx, firstSigner: depositor, evidenceManifestHash: null, signedAt: new Date().toISOString(),
+        });
+        return { awaiting: ["manager"], txHash: summary.txHash };
       },
+      afterConfirm: (txHash) => this.confirmedEnd(txHash),
+    });
+  }
+
+  /** Builds the closing transaction. Only the depositor can sign it, and only in an end state. */
+  async prepareClose(): Promise<PreparedTransaction> {
+    const instance = (await this.snapshot(true))?.instance;
+    const { contract, stateUtxo, current } = await this.liveState(instance?.instanceId ?? "");
+    if (!isEndState(current.state)) throw new Error(`A process can be closed only at its end; this one is ${stateLabels[current.state].toLowerCase()}.`);
+    const depositor = current.depositor!;
+    if (this.connection.paymentKeyHash !== depositor) {
+      throw new Error(`Only the account that paid the deposit (${depositor.slice(0, 10)}…) can close this process.`);
+    }
+    this.reportStatus("Building and evaluating the closing transaction…");
+    const unsignedTx = await this.buildEnding(buildCloseRedeemer(), contract, stateUtxo, [depositor]);
+    return this.remember({
+      kind: "close_process", label: "Close process", fromState: current.state, toState: current.state, step: current.step + 1, waitsFor: [],
+      unsignedTx, evidenceManifestHash: null, builtAt: new Date().toISOString(), ...summarizeTx(unsignedTx),
+    }, {
+      afterConfirm: (txHash) => this.confirmedEnd(txHash),
     });
   }
 
@@ -482,33 +724,29 @@ export class CardanoGateway implements ProcessGateway {
    * A failing script is rejected by the node's mempool, so no collateral is taken.
    */
   async attemptWrongWallet(command: Omit<ExecuteTaskCommand, "file">, variant: WrongWalletVariant): Promise<WrongWalletResult> {
-    const snapshot = await this.snapshot(true);
-    if (!snapshot || snapshot.instance.instanceId !== command.instanceId) throw new Error("Process instance was not found.");
-    const transition = getTransition(snapshot.instance.currentState, command.taskId);
-    const { contract } = snapshot;
-    const stateUtxo = selectStateUtxo(await this.provider.fetchAddressUTxOs(contract.scriptAddress, contract.tokenUnit), contract.tokenUnit);
-    const current = decodeProcessDatum(stateUtxo.output.plutusData!);
-    const roleKey = roleCredential(current, transition.role as Role);
+    const { contract, stateUtxo, current } = await this.liveState(command.instanceId);
+    const transition = getTransition(current.state, command.taskId);
+    const signers = requiredSigners(current, transition);
     const connectedKey = this.connection.paymentKeyHash;
-    if (roleKey === connectedKey) throw new Error(`The connected wallet IS the ${transition.role} key, so this would be a legitimate step. Switch to another role's account for the negative test.`);
+    // The key whose signature is missing. In a two-person task one of the two may try alone.
+    const roleKey = signers.find((key) => key !== connectedKey);
+    if (!roleKey) throw new Error(`The connected wallet IS the ${transition.role} key, so this would be a legitimate step. Switch to another role's account for the negative test.`);
     const evidenceHash = transition.evidenceRequired ? randomDigest() : "";
     const next: ChainProcessDatum = { ...current, state: transition.to, step: current.step + 1, latestEvidenceHash: evidenceHash };
-    const collateral = await this.connection.wallet.getCollateral();
-    if (!collateral.length) throw new Error("Configure an ADA-only collateral UTxO in the connected wallet.");
-    const walletUtxos = withoutCollateral(await this.connection.wallet.getUtxos(), collateral);
-    this.fetcher.remember([stateUtxo, ...walletUtxos, ...collateral]);
-    const listedSigner = variant === "own-signer" ? connectedKey : roleKey;
+    const { collateral, walletUtxos } = await this.walletFunds(stateUtxo);
+    const listed = variant === "own-signer" ? [connectedKey] : signers;
     this.reportStatus(`Negative test: building ${transition.label} with the wrong wallet…`);
-    const unsignedTx = await new MeshTxBuilder({ fetcher: this.fetcher, evaluator: null, network: "preview" })
+    const builder = new MeshTxBuilder({ fetcher: this.fetcher, evaluator: null, network: "preview" })
       .spendingPlutusScriptV3()
       .txIn(stateUtxo.input.txHash, stateUtxo.input.outputIndex, stateUtxo.output.amount, stateUtxo.output.address)
       .txInInlineDatumPresent()
       .txInRedeemerValue(buildExecuteRedeemer(command.taskId, evidenceHash), "Mesh", FIXED_BUDGET)
       .txInScript(contract.script.code)
       .txOut(contract.scriptAddress, stateUtxo.output.amount)
-      .txOutInlineDatumValue(buildProcessDatum(next))
-      .requiredSignerHash(listedSigner)
-      .txInCollateral(collateral[0].input.txHash, collateral[0].input.outputIndex, collateral[0].output.amount, collateral[0].output.address)
+      .txOutInlineDatumValue(buildProcessDatum(next));
+    for (const key of listed) builder.requiredSignerHash(key);
+    const unsignedTx = await builder
+      .txInCollateral(collateral.input.txHash, collateral.input.outputIndex, collateral.output.amount, collateral.output.address)
       .changeAddress(this.connection.address)
       .selectUtxosFrom(walletUtxos)
       .complete();
@@ -520,10 +758,10 @@ export class CardanoGateway implements ProcessGateway {
       state: current.state,
       step: current.step,
       task: transition.label,
-      requiredRole: transition.role,
+      requiredRole: transition.signers.join(" + "),
       roleKey,
       connectedKey,
-      listedSigner,
+      listedSigner: listed.join(","),
       bodyHash: resolveTxHash(unsignedTx),
       evaluator: "accepted",
       node: "accepted",
@@ -552,10 +790,12 @@ export class CardanoGateway implements ProcessGateway {
   }
 
   /** Re-reads the chain until the expected step shows up (Koios indexes a little after confirmation). */
-  private async waitForStep(step: number, attempts = 5, pollMs = 3_000) {
+  private waitForStep(step: number) { return this.waitFor((snapshot) => snapshot.instance.step >= step); }
+
+  private async waitFor(reached: (snapshot: ChainSnapshot) => boolean, attempts = 5, pollMs = 3_000) {
     for (let attempt = 0; attempt < attempts; attempt++) {
       const snapshot = await this.snapshot(true).catch(() => null);
-      if (snapshot && snapshot.instance.step >= step) return snapshot;
+      if (snapshot && reached(snapshot)) return snapshot;
       await new Promise((resolve) => setTimeout(resolve, pollMs));
     }
     return null;

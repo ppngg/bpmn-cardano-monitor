@@ -1,4 +1,5 @@
-import type { IEvaluator, IFetcher, UTxO } from "@meshsdk/common";
+import type { Action, IEvaluator, IFetcher, UTxO } from "@meshsdk/common";
+import { OfflineEvaluatorScalus } from "@meshsdk/core-cst";
 import { BrowserKoiosClient, type KoiosAssetTx, type KoiosTxInfo } from "./koios";
 import { KoiosBuilderFetcher } from "./koios-fetcher";
 import { YaciBuilderFetcher, YaciDevkitClient } from "./yaci";
@@ -33,13 +34,36 @@ export interface ChainNetwork {
   confirmationHint: string;
 }
 
+/**
+ * Koios for Preview, with a local script run for when its evaluator cannot answer. Koios evaluates on
+ * an Ogmios node of its own; when that node is behind (it stopped at the Dijkstra hard fork), it does
+ * not know recent outputs and reports them as unknown inputs (3004) or as redeemers without a script
+ * (3110). The same compiled validator is then run here with Scalus and the network's current cost
+ * models. This only sets the script budget and finds rejections early: every node still runs the
+ * validator before it accepts the transaction. A script that ran and refused (3012) is final.
+ */
+export class PreviewReader extends BrowserKoiosClient {
+  constructor(private readonly fetcher: KoiosBuilderFetcher, baseUrl?: string) { super(baseUrl); }
+
+  async evaluateTx(tx: string, additionalUtxos: UTxO[] = [], additionalTxs: string[] = []): Promise<Omit<Action, "data">[]> {
+    try {
+      return await super.evaluateTx(tx, additionalUtxos, additionalTxs);
+    } catch (error) {
+      if (/"code":\s*3012\b/.test(String(error))) throw error;
+      const local = new OfflineEvaluatorScalus(this.fetcher, "preview", undefined, await this.fetcher.fetchCostModels());
+      return local.evaluateTx(tx, additionalUtxos, additionalTxs);
+    }
+  }
+}
+
 export function previewNetwork(): ChainNetwork {
+  const fetcher = new KoiosBuilderFetcher();
   return {
     id: "preview",
     label: "Preview",
     indexLabel: "Koios",
-    reader: new BrowserKoiosClient(),
-    fetcher: new KoiosBuilderFetcher(),
+    reader: new PreviewReader(fetcher),
+    fetcher,
     confirmationHint: "usually under a minute on Preview",
   };
 }

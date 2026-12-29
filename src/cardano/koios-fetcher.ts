@@ -39,6 +39,53 @@ export interface KoiosEpochParams {
   cost_models?: Record<string, number[] | undefined> | null;
 }
 
+/** The fields of Koios `cli_protocol_params` (the node's own parameter names) used below. */
+interface CliProtocolParams {
+  txFeePerByte: number;
+  txFeeFixed: number;
+  maxBlockBodySize: number;
+  maxTxSize: number;
+  maxBlockHeaderSize: number;
+  stakeAddressDeposit: number;
+  stakePoolDeposit: number;
+  minPoolCost: number;
+  executionUnitPrices: { priceMemory: number; priceSteps: number };
+  maxTxExecutionUnits: { memory: number; steps: number };
+  maxBlockExecutionUnits: { memory: number; steps: number };
+  maxValueSize: number;
+  collateralPercentage: number;
+  maxCollateralInputs: number;
+  utxoCostPerByte: number;
+  minFeeRefScriptCostPerByte?: number;
+  costModels: Record<string, number[]>;
+}
+
+export function cliParamsToEpochParams(params: CliProtocolParams, epochNo: number): KoiosEpochParams {
+  return {
+    epoch_no: epochNo,
+    min_fee_a: params.txFeePerByte,
+    min_fee_b: params.txFeeFixed,
+    max_block_size: params.maxBlockBodySize,
+    max_tx_size: params.maxTxSize,
+    max_bh_size: params.maxBlockHeaderSize,
+    key_deposit: params.stakeAddressDeposit,
+    pool_deposit: params.stakePoolDeposit,
+    min_pool_cost: params.minPoolCost,
+    price_mem: params.executionUnitPrices.priceMemory,
+    price_step: params.executionUnitPrices.priceSteps,
+    max_tx_ex_mem: params.maxTxExecutionUnits.memory,
+    max_tx_ex_steps: params.maxTxExecutionUnits.steps,
+    max_block_ex_mem: params.maxBlockExecutionUnits.memory,
+    max_block_ex_steps: params.maxBlockExecutionUnits.steps,
+    max_val_size: params.maxValueSize,
+    collateral_percent: params.collateralPercentage,
+    max_collateral_inputs: params.maxCollateralInputs,
+    coins_per_utxo_size: params.utxoCostPerByte,
+    min_fee_ref_script_cost_per_byte: params.minFeeRefScriptCostPerByte,
+    cost_models: params.costModels,
+  };
+}
+
 export function koiosParamsToProtocol(params: KoiosEpochParams): Protocol {
   return castProtocol({
     epoch: params.epoch_no,
@@ -117,7 +164,11 @@ export class KoiosBuilderFetcher implements IFetcher {
         if (!tip) throw new Error("Koios tip returned no rows.");
         epochNo = tip.epoch_no;
       }
-      const [params] = await this.request<KoiosEpochParams[]>(`epoch_params?_epoch_no=${epochNo}`);
+      const [params] = await this.request<KoiosEpochParams[]>(`epoch_params?_epoch_no=${epochNo}`).catch(async (error: unknown) => {
+        // epoch_params fails since Preview's Dijkstra hard fork; the current epoch's values also come from the node.
+        if (!Number.isNaN(epoch)) throw error;
+        return [cliParamsToEpochParams(await this.request<CliProtocolParams>("cli_protocol_params"), epochNo)];
+      });
       if (!params) throw new Error(`Koios has no protocol parameters for epoch ${epochNo}.`);
       return params;
     };
@@ -169,13 +220,7 @@ export class KoiosBuilderFetcher implements IFetcher {
   }
 
   private async fetchRemoteUTxOs(hash: string): Promise<UTxO[]> {
-    const transactions = await this.request<Array<{ outputs?: KoiosTxOutput[] }>>("tx_info", {
-      method: "POST",
-      body: JSON.stringify({
-        _tx_hashes: [hash], _inputs: false, _metadata: false, _assets: true,
-        _withdrawals: false, _certs: false, _scripts: true, _bytecode: true,
-      }),
-    });
+    const transactions = await this.client.fetchTxInfo([hash]);
     const utxos = transactions.flatMap((transaction) => transaction.outputs ?? [])
       .map((output) => koiosTxOutputToMesh({ ...output, tx_hash: output.tx_hash ?? hash }));
     return utxos;

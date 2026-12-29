@@ -1,13 +1,14 @@
 // Node side of the manifest test vectors (the browser side is src/evidence/vectors.test.ts).
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import vectors from "../test-vectors/evidence-manifest-v1.json" with { type: "json" };
+import version1 from "../test-vectors/evidence-manifest-v1.json" with { type: "json" };
+import version2 from "../test-vectors/evidence-manifest-v2.json" with { type: "json" };
 import { canonicalizeManifest, MANIFEST_KEYS, validateManifestText } from "./manifest.mjs";
 
 const sha256 = (text) => createHash("sha256").update(Buffer.from(text, "utf8")).digest("hex");
 
-describe("evidence manifest v1 test vectors (Node)", () => {
-  it("uses the documented key order", () => expect(MANIFEST_KEYS).toEqual(vectors.keyOrder));
+describe.each([[1, version1], [2, version2]])("evidence manifest v%i test vectors (Node)", (version, vectors) => {
+  it("uses the documented key order", () => expect(MANIFEST_KEYS[version]).toEqual(vectors.keyOrder));
 
   it.each(vectors.vectors.map((v) => [v.name, v]))("%s: canonical bytes and commitment", (_name, vector) => {
     const canonical = canonicalizeManifest(vector.manifest);

@@ -8,8 +8,8 @@ const encoder = new TextEncoder();
 async function stored(content = "signed proposal v1") {
   const store = new MemoryEvidenceStore();
   const file = new File([content], "proposal.txt", { type: "text/plain" });
-  const evidence = await createEvidenceManifest({ file, processInstanceId: "PROC-1", stepNumber: 1, taskId: "submit_document", submittedBy: "applicant", createdAt: "2026-12-17T00:00:00.000Z" });
-  await store.putEvidence({ file, ...evidence });
+  const evidence = await createEvidenceManifest({ files: [file], processInstanceId: "PROC-1", stepNumber: 1, taskId: "submit_document", submittedBy: "applicant", createdAt: "2026-12-17T00:00:00.000Z" });
+  await store.putEvidence({ files: [file], ...evidence });
   return { store, ...evidence };
 }
 
@@ -20,13 +20,13 @@ describe("verifyStoredEvidence", () => {
     const { store, manifestHash, manifest } = await stored();
     const check = await verifyStoredEvidence({ store, onChainHash: manifestHash, onChainSource: "test", expected });
     expect(check.status).toBe("verified");
-    expect(check.fileHash).toBe(manifest.fileHash);
+    expect(check.fileHash).toBe(manifest.files[0].fileHash);
     expect(check.manifestHash).toBe(manifestHash);
   });
 
   it("detects a replaced evidence file", async () => {
     const { store, manifestHash, manifest } = await stored();
-    store.files.set(manifest.fileHash, new Blob(["signed proposal v2"]));
+    store.files.set(manifest.files[0].fileHash, new Blob(["signed proposal v2"]));
     expect((await verifyStoredEvidence({ store, onChainHash: manifestHash, onChainSource: "test", expected })).status).toBe("file_mismatch");
   });
 
@@ -39,7 +39,7 @@ describe("verifyStoredEvidence", () => {
   it("reports missing evidence", async () => {
     const { store, manifestHash, manifest } = await stored();
     expect((await verifyStoredEvidence({ store, onChainHash: "00".repeat(32), onChainSource: "test" })).status).toBe("manifest_missing");
-    store.files.delete(manifest.fileHash);
+    store.files.delete(manifest.files[0].fileHash);
     expect((await verifyStoredEvidence({ store, onChainHash: manifestHash, onChainSource: "test" })).status).toBe("file_missing");
   });
 
@@ -52,8 +52,8 @@ describe("verifyStoredEvidence", () => {
   it("rejects evidence whose manifest names the wrong role for the task", async () => {
     const store = new MemoryEvidenceStore();
     const file = new File(["signed proposal v1"], "proposal.txt", { type: "text/plain" });
-    const evidence = await createEvidenceManifest({ file, processInstanceId: "PROC-1", stepNumber: 1, taskId: "submit_document", submittedBy: "manager", createdAt: "2026-12-17T00:00:00.000Z" });
-    await store.putEvidence({ file, ...evidence });
+    const evidence = await createEvidenceManifest({ files: [file], processInstanceId: "PROC-1", stepNumber: 1, taskId: "submit_document", submittedBy: "manager", createdAt: "2026-12-17T00:00:00.000Z" });
+    await store.putEvidence({ files: [file], ...evidence });
     const check = await verifyStoredEvidence({ store, onChainHash: evidence.manifestHash, onChainSource: "test", expected });
     expect(check.status).toBe("binding_mismatch");
     expect(check.summary).toContain("applicant");

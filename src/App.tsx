@@ -1,11 +1,15 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { enabledTransitions, stateLabels } from "./domain/process";
+import { CANCEL, enabledTransitions, isEndState, stateLabels } from "./domain/process";
 import type { ExecutionRecord, ProcessInstance, Role, RoleAssignments, TaskId } from "./domain/types";
 import { SimulationGateway } from "./chain/simulation";
 import type { ProcessGateway } from "./chain/gateway";
 import type { CardanoGateway, PreparedTransaction, WrongWalletResult, WrongWalletVariant } from "./chain/cardano";
-import { ProcessMap } from "./components/ProcessMap";
+import { ProcessDiagram } from "./components/ProcessDiagram";
+import { Evidence, EvidenceFiles } from "./components/Evidence";
+import { checkCommitment } from "./evidence/check-record";
+import type { EvidenceCheck } from "./evidence/verify";
 import { History } from "./components/History";
+import type { PendingSignature } from "./evidence/coordination";
 import { Dashboard } from "./components/Dashboard";
 import type { devkitNetwork as DevkitNetworkFactory } from "./cardano/network";
 import "./styles.css";
@@ -13,6 +17,7 @@ import "./mode.css";
 
 const roles: Role[] = ["applicant", "reviewer", "manager", "archivist"];
 const DEVKIT_PREFIX = "devkit:";
+const EXPLORER = "https://preview.cardanoscan.io/transaction/";
 const NEGATIVE_KEY = "bpmn-cardano-monitor.negative-tests";
 /**
  * Experiment mode (`?experiments` in the URL, or VITE_EXPERIMENTS=1) shows the researcher's tools:
@@ -28,18 +33,36 @@ function detectedWallets(): { id: string; name: string }[] {
     .map(([id, value]) => ({ id, name: value.name ?? id }));
 }
 
+/** Shows the second signer what they are about to sign for, before they press the button. */
+function PendingEvidence({ hash, gateway, step, taskId, instanceId, history }: {
+  hash: string | null; gateway: ProcessGateway; step: number; taskId: PendingSignature["taskId"]; instanceId: string; history: ExecutionRecord[];
+}) {
+  const [check, setCheck] = useState<EvidenceCheck | null>(null);
+  useEffect(() => {
+    setCheck(null);
+    if (hash) void checkCommitment({ store: gateway.evidenceStore, onChainHash: hash, onChainSource: "the transaction to sign", record: { instanceId, step, taskId }, history }).then(setCheck);
+  }, [hash, gateway, step, taskId, instanceId, history]);
+  if (!hash) return null;
+  return check ? <EvidenceFiles check={check} /> : <p>Checking the evidence…</p>;
+}
+
 export default function App() {
   const [gateway, setGateway] = useState<ProcessGateway>(() => new SimulationGateway());
   const [mode, setMode] = useState<"simulation" | "cardano">("simulation");
   const [walletId, setWalletId] = useState<string | null>(null);
-  /** "dashboard" lists every process in the database; "process" is the single-process view. */
-  const [view, setView] = useState<"process" | "dashboard">(() => new URLSearchParams(window.location.search).has("dashboard") ? "dashboard" : "process");
+  /** "dashboard" lists every process in the database; "process" and "evidence" show the open one. */
+  const [view, setView] = useState<"process" | "evidence" | "dashboard">(() => new URLSearchParams(window.location.search).has("dashboard") ? "dashboard" : "process");
   const wallets = useMemo(() => detectedWallets(), []);
   const [instance, setInstance] = useState<ProcessInstance | null>(null);
   const [history, setHistory] = useState<ExecutionRecord[]>([]);
   const [role, setRole] = useState<Role>("applicant");
   const [taskId, setTaskId] = useState<TaskId | "">("");
-  const [file, setFile] = useState<File>();
+  const [files, setFiles] = useState<File[]>([]);
+  const [depositor, setDepositor] = useState<string | null>(null);
+  /** False for processes of the first contract version, which can only be read. */
+  const [canContinue, setCanContinue] = useState(true);
+  /** Half-signed transaction of a two-person task, if one is waiting. */
+  const [halfSigned, setHalfSigned] = useState<PendingSignature | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("Ready to create a process instance.");
   const [cardano, setCardano] = useState<CardanoGateway | null>(null);
@@ -51,7 +74,7 @@ export default function App() {
   const [prepared, setPrepared] = useState<PreparedTransaction | null>(null);
   const [dryRunOnly, setDryRunOnly] = useState(EXPERIMENTS);
   const [negativeTests, setNegativeTests] = useState<WrongWalletResult[]>(() => JSON.parse(localStorage.getItem(NEGATIVE_KEY) ?? "[]") as WrongWalletResult[]);
-  const available = useMemo(() => instance ? enabledTransitions(instance.currentState) : [], [instance]);
+  const available = useMemo(() => instance && !instance.closedTxHash ? enabledTransitions(instance.currentState) : [], [instance]);
   /** One DevKit network object per page, so cached parameters and known UTxOs survive role switches. */
   const devkit = useRef<ReturnType<typeof DevkitNetworkFactory> | null>(null);
   const networkLabel = cardano?.network.label ?? "Preview";
@@ -65,8 +88,11 @@ export default function App() {
         setProcessId(await cardano.getProcessId());
         setRoleKeys(await cardano.getRoles());
         setWarnings(await cardano.getWarnings());
+        setDepositor(await cardano.getDepositor());
+        setCanContinue(await cardano.canContinue());
+        setHalfSigned(await cardano.getPendingSignature());
       } else {
-        setProcessId(null); setRoleKeys(null); setWarnings([]);
+        setProcessId(null); setRoleKeys(null); setWarnings([]); setDepositor(null); setCanContinue(true); setHalfSigned(null);
       }
     } catch (error) {
       setInstance(null); setHistory([]);
@@ -85,12 +111,12 @@ export default function App() {
   useEffect(() => {
     const [first] = visibleKey ? visibleKey.split(",") : [];
     const [firstTask, firstRole] = first ? first.split(":") : [];
-    setTaskId((firstTask ?? "") as TaskId | ""); setRole((firstRole ?? "applicant") as Role); setFile(undefined);
+    setTaskId((firstTask ?? "") as TaskId | ""); setRole((firstRole ?? "applicant") as Role); setFiles([]);
   }, [instance?.currentState, visibleKey]);
 
-  async function run(action: () => Promise<unknown>, success: string) {
+  async function run(action: () => Promise<unknown>, success: string | (() => string)) {
     setBusy(true);
-    try { await action(); await refresh(); setMessage(success); }
+    try { await action(); await refresh(); setMessage(typeof success === "string" ? success : success()); }
     catch (error) { setMessage(error instanceof Error ? error.message : "The operation failed."); }
     finally { setBusy(false); }
   }
@@ -131,6 +157,25 @@ export default function App() {
     }
   }
 
+  /** Opens a process without a wallet: everything can be read and checked, nothing signed. */
+  async function openProcess(policyId: string, network: string) {
+    setView("process");
+    if (cardano && cardano.network.id === network) { await run(() => cardano.trackProcessOrCreationTx(policyId), "Process rebuilt from the chain."); return; }
+    setBusy(true);
+    try {
+      const [{ CardanoGateway }, networks, { readOnlyWallet }] = await Promise.all([import("./chain/cardano"), import("./cardano/network"), import("./cardano/wallet")]);
+      if (network === "devkit") devkit.current ??= networks.devkitNetwork();
+      const next = new CardanoGateway(readOnlyWallet, setMessage, undefined, network === "devkit" ? devkit.current! : networks.previewNetwork());
+      await next.trackProcessOrCreationTx(policyId);
+      setWalletId(null); setMode("cardano"); setCardano(next); setPrepared(null); setGateway(next);
+      setMessage("Opened for reading. Connect a wallet to act on this process.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The process could not be opened.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   /** Dry run: build and evaluate only. Nothing reaches the wallet, the evidence server or the chain. */
   async function prepare(action: () => Promise<PreparedTransaction>) {
     setBusy(true);
@@ -149,10 +194,15 @@ export default function App() {
   async function signAndSubmit() {
     if (!cardano || !prepared) return;
     const current = prepared;
+    let waitsFor: Role[] = [];
     await run(async () => {
-      try { await cardano.signAndSubmit(current); }
+      try {
+        const result = await cardano.signAndSubmit(current);
+        if ("awaiting" in result) waitsFor = result.awaiting;
+      }
       finally { if (!cardano.isPending(current)) setPrepared(null); } // submitted: never offer it again
-    }, `${current.label} signed, submitted and confirmed: ${current.txHash}`);
+    }, () => waitsFor.length ? `Signed. ${current.label} is sent to the chain when the ${waitsFor.join(" and ")} has signed too.`
+      : `${current.label} signed, submitted and confirmed: ${current.txHash}`);
   }
 
   /** DevKit only: faucet top-up of the connected account (spendable funds + a collateral UTxO). */
@@ -215,9 +265,17 @@ export default function App() {
   /** The roles the connected wallet holds in this process (demonstration mode shows only their tasks). */
   const myRoles = mode === "cardano" && roleKeys && myKey ? roles.filter((item) => roleKeys[item] === myKey) : [];
   const roleView = mode === "cardano" && !EXPERIMENTS && Boolean(roleKeys);
-  const tasks = roleView ? available.filter((item) => myRoles.includes(item.role)) : available;
+  const closed = Boolean(instance?.closedTxHash);
+  const canCancel = Boolean(mode === "cardano" && instance && !closed && !isEndState(instance.currentState) && canContinue && !halfSigned && depositor && depositor === myKey);
+  const finished = Boolean(instance && isEndState(instance.currentState));
+  const readOnly = mode === "cardano" && (!canContinue || !cardano?.connectedKeyHash);
+  const tasks = readOnly || halfSigned ? [] : roleView ? available.filter((item) => myRoles.includes(item.role)) : available;
+  const halfSignedTask = !halfSigned ? undefined : halfSigned.taskId === CANCEL.taskId ? CANCEL : available.find((item) => item.taskId === halfSigned.taskId);
+  const firstSigner = halfSignedTask?.signers[0];
+  const iSignSecond = Boolean(halfSignedTask?.signers.slice(1).some((item) => roleKeys?.[item as Role] === myKey));
+  const iSignedFirst = Boolean(halfSigned && halfSigned.firstSigner === myKey);
   const selected = tasks.find((item) => item.taskId === taskId);
-  const signerMismatch = EXPERIMENTS && mode === "cardano" && selected && roleKeys && myKey && roleKeys[selected.role] !== myKey;
+  const signerMismatch = EXPERIMENTS && mode === "cardano" && selected && roleKeys && myKey && (roleKeys[selected.role] !== myKey);
   const waitingFor = available.map((item) => `${item.role} (${item.label})`).join(" or ");
 
   return <div className="app-shell">
@@ -226,17 +284,16 @@ export default function App() {
       <nav className="view-tabs">
         <button className={view === "dashboard" ? "current" : ""} onClick={() => setView("dashboard")}>All processes</button>
         <button className={view === "process" ? "current" : ""} onClick={() => setView("process")}>Process</button>
+        {instance && <button className={view === "evidence" ? "current" : ""} onClick={() => setView("evidence")}>Evidence</button>}
       </nav>
       <span className="network">Network: {mode === "cardano" ? (isDevkit ? "Yaci DevKit (local devnet)" : "Cardano Preview") : "simulation"}</span>
     </header>
 
     <main id="top">
       {view === "dashboard" ? <>
-        <Dashboard network={cardano?.network.id ?? "preview"}
-          canOpen={(network) => Boolean(cardano) && mode === "cardano" && cardano!.network.id === network}
-          onOpen={(policyId) => { if (!cardano) return; setView("process"); void run(() => cardano.trackProcessOrCreationTx(policyId), "Process rebuilt from the chain."); }} />
+        <Dashboard network={cardano?.network.id ?? "preview"} onOpen={(policyId, network) => void openProcess(policyId, network)} />
         <p className="dashboard-note">{message}</p>
-      </> : <>
+      </> : view === "evidence" && instance ? <Evidence records={history} gateway={gateway} explorer={mode === "cardano" && !isDevkit ? EXPLORER : undefined} /> : <>
       <section className="controls">
         <div className="hero-actions">
           <div className="mode-controls">
@@ -263,10 +320,11 @@ export default function App() {
               <p className="eyebrow">Role keys (blank = connected wallet)</p>
               {isDevkit && <button className="text-button" type="button" disabled={busy} onClick={() => void useDevkitRoleAccounts()}>Use the four DevKit role accounts</button>}
               {roles.map((item) => <label key={item}>{item}<input className="mono" placeholder="addr_test1… or key hash" value={assignments[item] ?? ""} onChange={(event) => setAssignments({ ...assignments, [item]: event.target.value })} /></label>)}
-              {(() => { const filled = roles.map((item) => assignments[item]?.trim()).filter(Boolean); const distinct = new Set(filled).size;
-                return filled.length > 0 && <p className="signer-hint">{filled.length === 4 && distinct === 4 ? "Four different role addresses: separation of duties." : `${distinct} different address(es) for ${filled.length} filled role(s)${filled.length < 4 ? "; blank roles use the connected wallet" : ""}. For separation of duties give each role its own wallet.`}</p>; })()}
+              {(() => { const filled = roles.map((item) => assignments[item]?.trim() || cardano?.connectedAddress).filter(Boolean);
+                return new Set(filled).size < filled.length && <p className="signer-hint">Every role needs its own address, because some tasks need two signatures.</p>; })()}
+              <p className="wallet-note">The connected wallet pays a deposit of exactly 3 tADA. It gets the deposit back when the process is closed or cancelled. It cannot be the manager's wallet, because cancelling needs both.</p>
             </div>}
-            {mode === "cardano" && cardano
+            {mode === "cardano" && cardano && !cardano.connectedKeyHash ? null : mode === "cardano" && cardano
               ? <button className="primary" disabled={busy || Boolean(prepared)} onClick={() => prepare(() => cardano.prepareCreateProcess(assignments))}>{EXPERIMENTS ? <>Build &amp; evaluate creation (dry run)</> : "Prepare process creation"} <span>→</span></button>
               : <button className="primary" disabled={busy} onClick={() => run(() => gateway.createProcess("applicant", assignments), "Process created and confirmed.")}>Create process instance <span>→</span></button>}
             {mode === "cardano" && cardano && <form className="track-form" onSubmit={(event) => { event.preventDefault(); void run(() => cardano.trackProcessOrCreationTx(trackId), "Process rebuilt from the chain."); }}>
@@ -285,16 +343,19 @@ export default function App() {
       {mode === "cardano" && prepared && <section className="panel prepared-panel">
         <div className="panel-heading"><div><p className="eyebrow">{EXPERIMENTS ? "Dry run · build and evaluate only" : "Review before signing"}</p><h2>{prepared.label}</h2></div><span className="prepared-status">{EXPERIMENTS ? "Built ✓ Evaluated ✓ · Not signed · Not submitted" : "Checked against the contract ✓ · Not signed yet"}</span></div>
         <dl className="prepared-facts">
-          <dt>Transition</dt><dd>{prepared.fromState ? stateLabels[prepared.fromState] : "—"} → {stateLabels[prepared.toState]}</dd>
+          {prepared.kind === "close_process" || prepared.label === CANCEL.label ? <><dt>Effect</dt><dd>{prepared.label === CANCEL.label ? "Ends the process here for good, burns" : "Burns"} the process token and returns the 3 tADA deposit to {prepared.kind === "co_sign" ? "the account that paid it" : "this wallet"}</dd></>
+            : <><dt>Transition</dt><dd>{prepared.fromState ? stateLabels[prepared.fromState] : "—"} → {stateLabels[prepared.toState]}</dd></>}
+          {prepared.waitsFor.length > 0 && <><dt>Second signature</dt><dd>The {prepared.waitsFor.join(" and ")} must sign too. Until then nothing reaches the chain, so do not spend from this wallet.</dd></>}
+          {prepared.kind === "co_sign" && <><dt>First signature</dt><dd>Valid. {prepared.label === CANCEL.label ? "The transaction only cancels this process and returns the deposit." : "The transaction does only this task, and its evidence matches."}</dd></>}
           <dt>Tx hash (after signing)</dt><dd><code>{prepared.txHash}</code></dd>
           <dt>Fee</dt><dd>{(Number(prepared.feeLovelace) / 1_000_000).toFixed(6)} tADA ({prepared.feeLovelace} lovelace)</dd>
           <dt>Size</dt><dd>{prepared.sizeBytes.toLocaleString()} bytes</dd>
           {prepared.scripts.map((script) => <Fragment key={`${script.purpose}${script.index}`}><dt>Script {script.purpose} #{script.index}</dt><dd>mem {Number(script.mem).toLocaleString()} · cpu {Number(script.steps).toLocaleString()}</dd></Fragment>)}
-          {prepared.evidenceManifestHash && <><dt>Evidence commitment</dt><dd><code>{prepared.evidenceManifestHash}</code><br /><small>Uploaded to {gateway.evidenceStore.label ?? "the evidence store"} only when you sign.</small></dd></>}
+          {prepared.evidenceManifestHash && <><dt>Evidence commitment</dt><dd><code>{prepared.evidenceManifestHash}</code><br /><small>{prepared.kind === "co_sign" ? "Already stored by the first signer." : <>Uploaded to {gateway.evidenceStore.label ?? "the evidence store"} only when you sign.</>}</small></dd></>}
           <dt>Built at</dt><dd>{new Date(prepared.builtAt).toLocaleString()}</dd>
         </dl>
         <div className="mode-controls">
-          <button className="primary" disabled={busy || dryRunOnly} onClick={() => void signAndSubmit()}>Sign and submit to {networkLabel} <span>→</span></button>
+          <button className="primary" disabled={busy || dryRunOnly} onClick={() => void signAndSubmit()}>{prepared.waitsFor.length ? "Sign and pass on" : `Sign and submit to ${networkLabel}`} <span>→</span></button>
           <button className="ghost" disabled={busy} onClick={discardPrepared}>Discard</button>
         </div>
         {dryRunOnly && <p className="signer-hint">Dry-run mode is on, so signing is disabled. Turn it off to sign and submit this transaction.</p>}
@@ -305,22 +366,32 @@ export default function App() {
           <div><span>Current state</span><strong>{stateLabels[instance.currentState]}</strong></div>
           <div><span>Completed steps</span><strong>{instance.step}</strong></div>
           <div><span>Process instance</span><strong className="mono">{instance.instanceId}</strong></div>
-          <div><span>Ledger status</span><strong className="confirmed">● Confirmed</strong></div>
+          <div><span>Ledger status</span><strong className="confirmed">{closed ? `${finished ? "Closed" : "Cancelled"}, deposit returned` : finished && canContinue && mode === "cardano" ? "Confirmed, deposit locked" : "Confirmed"}</strong></div>
         </section>
 
         {mode === "cardano" && processId && <section className="panel chain-panel">
           <div className="panel-heading"><div><p className="eyebrow">Rebuilt from {networkLabel} via {cardano?.network.indexLabel ?? "Koios"}</p><h2>Process id and roles</h2></div><code title="Thread token policy id; paste it on another device to load this process">{processId}</code></div>
           {roleKeys && <ul className="role-keys">{roles.map((item) => <li key={item}><span>{item}</span><code>{roleKeys[item]}</code>{roleKeys[item] === myKey && <b>{EXPERIMENTS ? "connected" : "you"}</b>}</li>)}</ul>}
+          {depositor && <p className="deposit-line">Deposit {closed ? "of 3 tADA returned to" : "3 tADA, paid by"} <code>{depositor}</code>{depositor === myKey ? <b> you</b> : null}</p>}
           {warnings.length > 0 && <ul className="chain-warnings">{warnings.map((warning) => <li key={warning}>⚠ {warning}</li>)}</ul>}
         </section>}
 
-        <section className="panel process-panel"><div className="panel-heading"><div><p className="eyebrow">Document approval v1</p><h2>Process state</h2></div><code>{instance.modelHash.slice(0, 13)}…</code></div><ProcessMap current={instance.currentState} /></section>
+        <section className="panel process-panel"><div className="panel-heading"><div><p className="eyebrow">Document approval{canContinue ? "" : ", first contract version"}</p><h2>Process diagram</h2></div><code>{instance.modelHash.slice(0, 13)}…</code></div><ProcessDiagram current={instance.currentState} history={history} closed={closed} version={canContinue ? 2 : 1} /></section>
 
         <div className="workspace">
           <section className="panel action-panel">
-            <div className="panel-heading"><div><p className="eyebrow">Next transition</p><h2>Execute a task</h2></div><span className="step-chip">Step {instance.step + 1}</span></div>
-            {roleView && <p className="you-are">{myRoles.length ? <>You are signed in as <b>{myRoles.join(" and ")}</b>.</> : "Your wallet holds no role in this process: read-only view."}</p>}
-            {tasks.length ? <form onSubmit={(event) => { event.preventDefault(); if (!taskId) return; const command = { instanceId: instance.instanceId, taskId, role, file }; if (mode === "cardano" && cardano) void prepare(() => cardano.prepareTask(command)); else void run(() => gateway.executeTask(command), "Task transaction confirmed."); }}>
+            <div className="panel-heading"><div><p className="eyebrow">Next transition</p><h2>Execute a task</h2></div>{!finished && !closed && <span className="step-chip">Step {instance.step + 1}</span>}</div>
+            {roleView && myKey && <p className="you-are">{myRoles.length ? <>You are signed in as <b>{myRoles.join(" and ")}</b>.</> : "Your wallet holds no role in this process: read-only view."}</p>}
+            {halfSigned && halfSignedTask && <div className="complete-state waiting-state">
+              <h3>{halfSignedTask.label}: one signature of two</h3>
+              <p>The {firstSigner} signed at {new Date(halfSigned.signedAt).toLocaleString()}. The {halfSignedTask.signers.slice(1).join(" and ")} must sign next.</p>
+              <div className="mode-controls">
+                {iSignSecond && <button className="primary" disabled={busy || Boolean(prepared)} onClick={() => cardano && void prepare(() => cardano.prepareCoSign(halfSigned))}>Check and sign</button>}
+                {(iSignSecond || iSignedFirst) && <button className="ghost" disabled={busy || Boolean(prepared)} onClick={() => cardano && void run(() => cardano.discardPendingSignature(), "Discarded. Nothing reached the chain.")}>{iSignSecond ? "Decline" : "Withdraw my signature"}</button>}
+              </div>
+              {iSignSecond && <PendingEvidence hash={halfSigned.evidenceManifestHash} gateway={gateway} step={halfSigned.step} taskId={halfSigned.taskId} instanceId={instance.instanceId} history={history} />}
+            </div>}
+            {tasks.length ? <form onSubmit={(event) => { event.preventDefault(); if (!taskId) return; const command = { instanceId: instance.instanceId, taskId, role, files }; if (mode === "cardano" && cardano) void prepare(() => cardano.prepareTask(command)); else void run(() => gateway.executeTask(command), "Task transaction confirmed."); }}>
               <label>{roleView ? "Your task" : "Enabled task"}<select value={taskId} onChange={(event) => { const value = event.target.value as TaskId; setTaskId(value); const transition = tasks.find((item) => item.taskId === value); if (transition) setRole(transition.role); }}>{tasks.map((item) => <option key={item.taskId} value={item.taskId}>{item.label}</option>)}</select></label>
               {!roleView && <label>Acting role<select value={role} disabled={mode === "cardano"} onChange={(event) => setRole(event.target.value as Role)}>{roles.map((item) => <option key={item}>{item}</option>)}</select></label>}
               {signerMismatch && <p className="signer-hint">This step needs the {selected.role} key {roleKeys![selected.role].slice(0, 10)}…. {isDevkit ? `Pick "DevKit wallet · ${selected.role}" in the wallet menu.` : "Switch to that account in your wallet, then press Reconnect."}</p>}
@@ -332,11 +403,23 @@ export default function App() {
                   <button type="button" className="ghost" disabled={busy || dryRunOnly} title={`Required signer = the ${selected.role} key, which this wallet cannot sign for; the ledger must reject it`} onClick={() => void tryWrongWallet("role-signer")}>W2 · claim the {selected.role} key</button>
                 </div>
               </div>}
-              {selected?.evidenceRequired && <label className="file-input">Evidence file<input type="file" onChange={(event) => setFile(event.target.files?.[0])} /><span>{file ? `${file.name} · ${Math.ceil(file.size / 1024)} KB` : "Choose the task evidence"}</span></label>}
+              {selected && selected.signers.length > 1 && <p className="signer-hint">Two signatures: the {selected.signers.join(", then the ")}.</p>}
+              {selected?.evidenceRequired && <label className="file-input">{selected.taskId === "archive_document" ? "More evidence files (optional)" : "Evidence files"}
+                <input type="file" multiple onChange={(event) => { const chosen = [...event.target.files ?? []]; event.target.value = ""; setFiles((all) => [...all, ...chosen]); }} />
+                <span>{selected.taskId === "archive_document" ? "The archive record is added by itself: it lists all evidence of the process and is written only if every file passes the check." : files.length ? "One hash on the chain covers all of them." : "Choose one or more files."}</span></label>}
+              {selected?.evidenceRequired && files.length > 0 && <ul className="file-list">{files.map((item, index) => <li key={`${item.name}${index}`}>{item.name} <small>{Math.ceil(item.size / 1024)} KB</small> <button type="button" className="text-button" onClick={() => setFiles(files.filter((_, other) => other !== index))}>Remove</button></li>)}</ul>}
               <div className="transition-preview"><span>{stateLabels[instance.currentState]}</span><b>→</b><span>{selected ? stateLabels[selected.to] : "—"}</span></div>
-              <button className="primary full" disabled={busy || (selected?.evidenceRequired && !file) || Boolean(signerMismatch) || (mode === "cardano" && Boolean(prepared))}>{busy ? "Constructing transaction…" : mode === "cardano" ? (EXPERIMENTS ? "Build & evaluate (dry run)" : "Prepare transaction") : "Execute and commit evidence"}<span>→</span></button>
-            </form> : available.length ? <div className="complete-state waiting-state"><span>…</span><h3>Nothing to do for you right now</h3><p>The process is waiting for the {waitingFor}. This page updates when you press Refresh from chain.</p></div>
-            : <div className="complete-state"><span>✓</span><h3>Process complete</h3><p>The document is archived and no further transitions are enabled.</p></div>}
+              <button className="primary full" disabled={busy || (selected?.evidenceRequired && selected.taskId !== "archive_document" && !files.length) || Boolean(signerMismatch) || (mode === "cardano" && Boolean(prepared))}>{busy ? "Constructing transaction…" : mode === "cardano" ? (EXPERIMENTS ? "Build & evaluate (dry run)" : "Prepare transaction") : "Execute and commit evidence"}<span>→</span></button>
+            </form> : halfSigned ? null : closed ? <div className="complete-state"><span>✓</span><h3>{finished ? "Process closed" : "Process cancelled"}</h3><p>{finished ? "" : "The depositor and the manager ended it early. "}The process token was burned and the 3 tADA deposit went back to the account that paid it. The history stays on the chain.</p></div>
+            : available.length ? readOnly ? <div className="complete-state"><h3>Read only</h3><p>{canContinue ? "Connect a wallet to act on this process." : "This process was created by the first version of the contract. Its history and evidence can be checked here, but it cannot be continued."}</p></div> : <div className="complete-state waiting-state"><span>…</span><h3>Nothing to do for you right now</h3><p>The process is waiting for the {waitingFor}. This page updates when you press Refresh from chain.</p></div>
+            : <div className="complete-state"><span>✓</span><h3>{stateLabels[instance.currentState]}</h3>{mode === "cardano" && canContinue ? <>
+              <p>The process has ended. Closing it burns the process token and returns the 3 tADA deposit in one transaction.</p>
+              {depositor === myKey ? <button className="primary" disabled={busy || Boolean(prepared)} onClick={() => cardano && void prepare(() => cardano.prepareClose())}>{EXPERIMENTS ? "Build & evaluate closing (dry run)" : "Close process"}</button>
+                : <p>Only the account that paid the deposit can close it.</p>}</> : <p>No further tasks are possible.</p>}</div>}
+            {canCancel && <div className="cancel-process">
+              <p>If this process is stuck, you and the manager can cancel it together. You get the 3 tADA deposit back.</p>
+              <button className="ghost" disabled={busy || Boolean(prepared)} onClick={() => cardano && void prepare(() => cardano.prepareCancel())}>Cancel process</button>
+            </div>}
           </section>
           <History records={history} gateway={gateway} />
         </div>

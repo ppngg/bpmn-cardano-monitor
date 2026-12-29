@@ -1,10 +1,12 @@
-# Evidence manifest v1: specification and test vectors
+# Evidence manifest: specification and test vectors
 
-An evidence manifest binds one off-chain evidence file to one process step. Its SHA-256 is the
+An evidence manifest binds off-chain evidence files to one process step. Version 1 holds one file and
+belongs to the first contract version. Version 2 holds a list of files and is what the app writes now.
+Old version 1 manifests can still be read and checked. Its SHA-256 is the
 32-byte commitment stored on-chain, in the process datum field `latest_evidence_hash` and in the
 `Execute` redeemer.
 
-## Fields
+## Fields of version 1
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -19,9 +21,16 @@ An evidence manifest binds one off-chain evidence file to one process step. Its 
 | `submittedBy` | string | Role of the model: `applicant`, `reviewer`, `manager`, `archivist` |
 | `taskId` | string | Task of the model, such as `submit_document` |
 
+## Fields of version 2
+
+`createdAt`, `files`, `processInstanceId`, `schemaVersion` (always `2`), `stepNumber`, `submittedBy`, `taskId`.
+The meanings are the same as in version 1. `files` is a list with at least one entry, and each entry has
+`fileHash`, `fileName`, `fileSize` and `mediaType`, in that order. The order of the files is part of the
+commitment. The same content may not appear twice. `submittedBy` is the role that signs the task first.
+
 ## Canonical form
 
-1. Take exactly the ten fields above, in the alphabetical order shown. Other fields are dropped.
+1. Take exactly the fields above, in the alphabetical order shown. Other fields are dropped.
 2. Serialize as JSON with no whitespace (`JSON.stringify` in JavaScript;
    `json.dumps(…, ensure_ascii=False, separators=(",", ":"))` in Python).
    Non-ASCII characters are written as raw UTF-8, not `\u` escapes. Quote, backslash and the
@@ -41,6 +50,9 @@ the checks above (`evidence-server/manifest.mjs`, `validateManifestText`).
   - `equivalents`: inputs that canonicalize to a vector, such as reordered keys or an extra field.
   - `rejected`: manifest texts the server must refuse, with the reason.
   - `onChain`: the process datum CBOR and the `Execute` redeemer that carry the `basic` commitment.
+- `evidence-manifest-v2.json`: the same three groups for version 2, with several files, another file
+  order, a file left out, and the lists the server must refuse. The on-chain side does not change: the
+  datum and the redeemer carry 32 bytes, for one file or many.
 - `verify_vectors.py`: an independent Python check written from this spec, not from the app's code.
 
 ## Checks

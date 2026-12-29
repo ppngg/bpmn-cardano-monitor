@@ -8,7 +8,8 @@
 .track-form { grid-template-columns: 1fr auto; }
 .chain-panel ul { padding: 8px 12px; }
 .role-keys { list-style: none; margin: 0; display: grid; gap: 2px; }
-.role-keys li { display: grid; grid-template-columns: 90px 1fr auto; gap: 8px; align-items: center; text-transform: capitalize; }
+.role-keys li { display: grid; grid-template-columns: 90px 1fr auto; gap: 8px; align-items: center; }
+.role-keys span { text-transform: capitalize; }
 .role-keys b { color: #1a7f37; font-size: 12px; }
 .chain-warnings { list-style: none; color: #8a5a00; }
 .signer-hint, .evidence-missing { color: #8a5a00; font-size: 13px; margin: 2px 0; }
@@ -42,3 +43,4 @@
 .failed { color: #b42318; }
 .dashboard-note { padding: 0 12px; color: #555; }
 .dashboard-add { padding: 4px 12px 0; }
+.cancel-process { margin: 0 12px 12px; padding-top: 4px; border-top: 1px solid #ddd; font-size: 13px; }

@@ -1,6 +1,7 @@
-"""Independent check of the evidence manifest v1 test vectors (Python standard library only).
+"""Independent check of the evidence manifest test vectors (Python standard library only).
 
-Usage: python test-vectors/verify_vectors.py [test-vectors/evidence-manifest-v1.json]
+Usage: python test-vectors/verify_vectors.py [vector-file.json]
+Without an argument it checks both versions.
 It re-implements canonicalization from the written spec, not from the app's code.
 """
 import hashlib
@@ -8,17 +9,22 @@ import json
 import sys
 from pathlib import Path
 
-KEYS = ["createdAt", "fileHash", "fileName", "fileSize", "mediaType", "processInstanceId",
-        "schemaVersion", "stepNumber", "submittedBy", "taskId"]
+FILE_KEYS = ["fileHash", "fileName", "fileSize", "mediaType"]
+BINDING_KEYS = ["processInstanceId", "schemaVersion", "stepNumber", "submittedBy", "taskId"]
 
 
 def canonicalize(manifest):
-    ordered = {key: manifest[key] for key in KEYS}
+    ordered = {"createdAt": manifest["createdAt"]}
+    if manifest["schemaVersion"] == 1:
+        ordered.update({key: manifest[key] for key in FILE_KEYS})
+    else:
+        ordered["files"] = [{key: item[key] for key in FILE_KEYS} for item in manifest["files"]]
+    ordered.update({key: manifest[key] for key in BINDING_KEYS})
     return json.dumps(ordered, ensure_ascii=False, separators=(",", ":"))
 
 
-def main():
-    path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).with_name("evidence-manifest-v1.json")
+def check(path):
+    print(path.name)
     data = json.loads(path.read_text(encoding="utf-8"))
     failures = 0
     for vector in data["vectors"]:
@@ -34,7 +40,13 @@ def main():
         failures += not ok
         print(f"{'OK  ' if ok else 'FAIL'} {item['name']} -> {item['canonicalizesTo']}")
     print(f"{len(data['vectors']) + len(data['equivalents']) - failures} passed, {failures} failed")
-    return 1 if failures else 0
+    return failures
+
+
+def main():
+    here = Path(__file__)
+    paths = [Path(sys.argv[1])] if len(sys.argv) > 1 else [here.with_name(f"evidence-manifest-v{n}.json") for n in (1, 2)]
+    return 1 if sum(check(path) for path in paths) else 0
 
 
 if __name__ == "__main__":

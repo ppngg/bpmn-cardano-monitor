@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BrowserKoiosClient, koiosUtxoToMesh, meshUtxoToOgmios, koiosFetch } from "./koios";
+import type { KoiosBuilderFetcher } from "./koios-fetcher";
+import { PreviewReader } from "./network";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -53,7 +55,8 @@ describe("Koios history queries", () => {
   });
 
   it("requests tx_info with inputs in batches", async () => {
-    const fetchMock = vi.fn().mockImplementation(async () => new Response("[]", { status: 200 }));
+    const fetchMock = vi.fn().mockImplementation(async (_url: string, init: RequestInit) =>
+      new Response(JSON.stringify(JSON.parse(String(init.body))._tx_hashes.map((tx_hash: string) => ({ tx_hash }))), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     await new BrowserKoiosClient("https://koios.test").fetchTxInfo(["a", "b", "c"], 2);
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -126,5 +129,14 @@ describe("Koios history queries", () => {
     expect((await koiosFetch("https://koios.test/tip", {}, 4, 1)).status).toBe(400);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
-});
 
+  it("runs the script locally when the evaluator cannot answer, but not when the script refused", async () => {
+    const fetcher = { fetchCostModels: vi.fn().mockRejectedValue(new Error("local run started")) } as unknown as KoiosBuilderFetcher;
+    const reader = new PreviewReader(fetcher, "https://koios.test");
+    const answer = (code: number) => vi.stubGlobal("fetch", vi.fn(async () =>
+      new Response(JSON.stringify({ error: { code: 3010, data: [{ error: { code } }] } }), { status: 400 })));
+    for (const code of [3004, 3110]) { answer(code); await expect(reader.evaluateTx("84")).rejects.toThrow("local run started"); }
+    answer(3012);
+    await expect(reader.evaluateTx("84")).rejects.toThrow(/3012/);
+  });
+});
